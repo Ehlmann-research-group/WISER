@@ -145,7 +145,8 @@ pane plots that pixel's spectrum in the Spectrum Plot.
 With linked views, the Context pane outlines the area shown in every
 main-window panel, mapped onto the dataset it shows, and the Zoom pane keeps its
 dataset: clicking a pixel in any main-window panel centers the Zoom pane on the
-same ground location.
+same ground location. If the Zoom pane's dataset cannot be linked to the clicked
+one, the Zoom pane switches to the clicked dataset.
 
 ---
 

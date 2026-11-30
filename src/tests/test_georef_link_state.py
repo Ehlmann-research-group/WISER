@@ -206,32 +206,11 @@ def model():
     m.close_app()
 
 
-def _zoom_in_until_partial(model):
-    """
-    Zoom each main view tile with data in until it shows at most a third of its dataset,
-    leaving tile (0, 0) active.
-    """
-    rows, cols = model.main_view.get_num_views()
-    for pos in [(row, col) for row in range(rows) for col in range(cols)][::-1]:
-        rv = model.get_main_view_rv(pos)
-        ds = rv.get_raster_data()
-        if ds is None:
-            continue
-        model.activate_main_view_rv(pos)
-        for _ in range(12):
-            region = rv.get_visible_region()
-            if 3 * region.width() <= ds.get_width() and 3 * region.height() <= ds.get_height():
-                break
-            model.click_main_view_zoom_in()
-        else:
-            pytest.fail(f"main view tile {pos} could not be zoomed in to a partial view")
-
-
 def _show(model, datasets):
     model.set_main_view_layout((1, len(datasets)))
     for col, ds in enumerate(datasets):
         model.set_main_view_rv((0, col), ds.get_id())
-    _zoom_in_until_partial(model)
+    model.zoom_main_view_tiles_until_partial()
 
 
 def _center(model, col):
@@ -781,6 +760,20 @@ def test_unlinked_zoom_pane_switches_to_the_clicked_dataset(model, tmp_path):
     a, b = _fine_and_coarse(model, tmp_path)
     _grid_at_8x(model, [b, a])
     _show_zoom_pane_on(model, b)
+
+    model.click_raster_coord_main_view_rv((0, 1), (84, 70))
+
+    assert model.get_zoom_pane_dataset() is a
+    assert model.get_zoom_pane_selected_pixel() == (84, 70)
+
+
+@pytest.mark.integration
+def test_linked_zoom_pane_switches_to_the_clicked_dataset_when_it_cannot_link(model, tmp_path):
+    a, b = _fine_and_coarse(model, tmp_path)
+    unlinkable = model.load_dataset(np.zeros((1, 30, 20), dtype=np.float32))
+    _grid_at_8x(model, [b, a])
+    _show_zoom_pane_on(model, unlinkable)
+    assert model.click_link_button()
 
     model.click_raster_coord_main_view_rv((0, 1), (84, 70))
 

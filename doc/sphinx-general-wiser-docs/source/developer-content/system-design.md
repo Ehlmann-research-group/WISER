@@ -929,7 +929,8 @@ Scenario:  different "related" data sets over the same spatial area
       showing the same area.
 
     * The zoom pane keeps its data set and centers on the clicked location
-      mapped into it.
+      mapped into it, or shows the clicked data set when its own cannot link
+      to it.
 
 * Click in zoom pane. What should happen in the main image window?
     * Show highlighted pixel in all views.

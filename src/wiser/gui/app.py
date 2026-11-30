@@ -33,7 +33,7 @@ from wiser.gui.spectral_angle_mapper_tool import SAMTool
 from wiser.gui.spectral_feature_fitting_tool import SFFTool
 from wiser.raster import RasterDataSet, roi_export
 from wiser.raster.data_cache import DataCache
-from wiser.raster.dataset import reference_pixel_to_target_pixel_ds
+from wiser.raster.dataset import GeographicLinkState, reference_pixel_to_target_pixel_ds
 from wiser.raster.selection import SinglePixelSelection
 from wiser.raster.spectral_library import ListSpectralLibrary
 from wiser.raster.spectrum import (
@@ -1487,6 +1487,11 @@ class DataVisualizerApp(QMainWindow):
 
             self._main_view.set_pixel_highlight(sel, recenter=RecenterMode.IF_NOT_VISIBLE)
 
+            # The zoom pane shows the clicked dataset when its own dataset
+            # cannot follow the clicked location.
+            zoom_ds = self._zoom_pane.get_current_dataset()
+            if zoom_ds is None or zoom_ds.determine_link_state(ds) == GeographicLinkState.NO_LINK:
+                self._zoom_pane.show_dataset(ds)
             self._zoom_pane.set_pixel_highlight(sel)
 
             # Set the "active spectrum" based on the current config and the

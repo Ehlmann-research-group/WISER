@@ -5,12 +5,14 @@ with the mouse or zoomed with Ctrl+wheel.  With linked views, the other tiles fo
 pixel-linked tiles share the active tile's scale.
 """
 
+from contextlib import contextmanager
+
 import numpy as np
 import pytest
 
 import tests.context  # noqa: F401 -- adds src/ to sys.path
 
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, QRect
 
 from test_utils.test_model import WiserTestModel
 from wiser.gui.rasterview import GeographicLinkState
@@ -182,12 +184,19 @@ def test_active_frame_is_drawn_only_on_the_active_tile(model):
 
     def framed():
         return [
-            pos for pos in [(0, 0), (0, 1)] if model.get_main_view_rv(pos)._scroll_area.styleSheet() != ""
+            pos
+            for pos in [(0, 0), (0, 1)]
+            if "highlight" in model.get_main_view_rv(pos)._scroll_area.styleSheet()
         ]
 
+    def frame_widths():
+        return {model.get_main_view_rv(pos)._scroll_area.frameWidth() for pos in [(0, 0), (0, 1)]}
+
     assert framed() == [(0, 0)]
+    assert len(frame_widths()) == 1
     model.activate_main_view_rv((0, 1))
     assert framed() == [(0, 1)]
+    assert len(frame_widths()) == 1
 
     model.set_main_view_layout((1, 1))
     assert model.get_main_view_rv((0, 0))._scroll_area.styleSheet() == ""
@@ -209,3 +218,52 @@ def test_each_tile_draws_its_crosshair_at_its_own_scale(model, monkeypatch):
         model.main_view._draw_pixel_highlight(rv, rv._image_widget, None)
 
     assert scales == [4, 1]
+
+
+class _RecordingPainter:
+    def __init__(self):
+        self.points = []
+
+    def setPen(self, pen):
+        pass
+
+    def drawPoint(self, x, y):
+        self.points.append((x, y))
+
+
+def test_each_tile_draws_rois_highlights_and_scatter_points_at_its_own_scale(model, monkeypatch):
+    a = model.load_dataset(_array())
+    _grid(model, (1, 2), [a, a])
+    model.activate_main_view_rv((0, 0))
+    model.select_main_view_zoom_option(4)
+    model.main_view.set_viewport_highlight(QRect(0, 0, 10, 10), model.get_main_view_rv((0, 0)))
+    model.main_view._make_interactive_scatter_plot_highlights(([2], [3], [0], [0]), a.get_id())
+    painter = _RecordingPainter()
+
+    @contextmanager
+    def recording_painter(widget):
+        yield painter
+
+    monkeypatch.setattr("wiser.gui.rasterpane.get_painter", recording_painter)
+    monkeypatch.setattr("wiser.gui.main_view.get_painter", recording_painter)
+    monkeypatch.setattr(model.app_state, "get_rois", lambda: [object()])
+    roi_scales, highlight_scales = [], []
+    monkeypatch.setattr(
+        "wiser.gui.rasterpane.draw_roi", lambda rasterview, p, roi: roi_scales.append(rasterview.get_scale())
+    )
+    monkeypatch.setattr(
+        model.main_view,
+        "draw_highlights",
+        lambda highlights, p, widget, scale: highlight_scales.append(scale),
+    )
+
+    for pos in [(0, 0), (0, 1)]:
+        rv = model.get_main_view_rv(pos)
+        model.main_view._draw_regions_of_interest(rv, rv._image_widget, None)
+        model.main_view._draw_viewport_highlight(rv, rv._image_widget, None)
+        model.main_view._draw_interactive_scatter_plot_highlights(rv, rv._image_widget, None)
+
+    assert roi_scales == [4, 1]
+    assert highlight_scales == [4, 1]
+    # Row 2, column 3, drawn at the pixel centre.
+    assert painter.points == [(3.5 * 4, 2.5 * 4), (3.5, 2.5)]

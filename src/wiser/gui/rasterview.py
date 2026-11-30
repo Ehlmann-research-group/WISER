@@ -1273,39 +1273,6 @@ class RasterView(QWidget):
                 propagate_scroll,
             )
 
-    def _update_scaled_image_around_point(
-        self, point: Tuple[int, int], old_scale_factor=None, propagate_scroll=False
-    ):
-        self._image_widget.set_dataset_info(self._raster_data, self._scale_factor)
-        # self._scroll_area.setVisible(True)
-
-        # Need to process queued events now, since the image-widget has changed
-        # size, and it needs to report a resize-event before the scrollbars will
-        # update to the new size.
-        # QCoreApplication.processEvents()
-
-        if old_scale_factor is not None and old_scale_factor != self._scale_factor:
-            # The scale is changing, so update the scrollbars to ensure that the
-            # image stays centered in the viewport area.
-
-            scale_change = self._scale_factor / old_scale_factor
-
-            self._update_scrollbar_around_point(
-                self._scroll_area.horizontalScrollBar(),
-                self._scroll_area.viewport().width(),
-                scale_change,
-                point[0],
-                propagate_scroll=propagate_scroll,
-            )
-
-            self._update_scrollbar_around_point(
-                self._scroll_area.verticalScrollBar(),
-                self._scroll_area.viewport().height(),
-                scale_change,
-                point[1],
-                propagate_scroll=propagate_scroll,
-            )
-
     def _update_scrollbar(self, scrollbar, view_size, scale_change, propagate_scroll=False):
         # The scrollbar's value will be scaled by the scale_change value.  For
         # example, if the original scale was 100% and the new scale is 200%,
@@ -1315,28 +1282,6 @@ class RasterView(QWidget):
 
         view_diff = view_size * (scale_change - 1)
         scrollbar_value = scrollbar.value() * scale_change + view_diff / 2
-        self._scroll_area.propagate_scroll = propagate_scroll
-        self._scroll_area._update_scrollbar_no_propagation(scrollbar, scrollbar_value)
-
-    def _update_scrollbar_around_point(
-        self, scrollbar, view_size, scale_change, position, propagate_scroll=False
-    ):
-        # The scrollbar's value will be scaled by the scale_change value.  For
-        # example, if the original scale was 100% and the new scale is 200%,
-        # the scale_change value will be 200%/100%, or 2.  To keep the same area
-        # within the scroll-area's viewport, the scrollbar's value needs to be
-        # multiplied by the scale_change.
-
-        view_diff = view_size * (scale_change - 1)
-        point_diff = (position - view_size / 2) * scale_change
-        point_pos_new = scrollbar.value() * scale_change + view_diff / 2 + point_diff
-        ratio_size = abs(((position / (view_size / 2)) - 1))
-        ratio_size = (position / (view_size / 2)) - 1
-        center_diff = ratio_size * (view_size / 2) * scale_change
-        new_center = point_pos_new - center_diff
-        scrollbar_value = scrollbar.value() * scale_change + view_diff / 2
-        scrollbar_value = scrollbar.value() * scale_change + view_diff / 2 + point_diff * ratio_size
-        scrollbar_value = new_center
         self._scroll_area.propagate_scroll = propagate_scroll
         self._scroll_area._update_scrollbar_no_propagation(scrollbar, scrollbar_value)
 
@@ -1363,32 +1308,6 @@ class RasterView(QWidget):
             old_factor = self._scale_factor
             self._scale_factor = factor
             self._update_scaled_image(old_scale_factor=old_factor, propagate_scroll=propagate_scale)
-
-    def scale_image_around_point(self, factor: float, point: Tuple[int, int], propagate_scale=False):
-        """
-        Scales the raster image by the specified factor.  Note that this is an
-        absolute operation, not an incremental operation; repeatedly calling
-        this function with a factor of 0.5 will not halve the size of the image
-        each call.  Rather, the image will simply be set to 0.5 of its original
-        size.
-
-        If there is no image data, this is a no-op.
-
-        Point should be in local viewport coordinates
-        """
-
-        if self._raster_data is None:
-            return
-
-        # Only scale the image if the scale-factor is changing.
-        if factor != self._scale_factor:
-            old_factor = self._scale_factor
-            self._scale_factor = factor
-            self._update_scaled_image_around_point(
-                point=point,
-                old_scale_factor=old_factor,
-                propagate_scroll=propagate_scale,
-            )
 
     def scale_image_to_fit(self, mode=ScaleToFitMode.FIT_BOTH_DIMENSIONS):
         """

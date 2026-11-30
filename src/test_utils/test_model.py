@@ -827,6 +827,31 @@ class WiserTestModel:
         )
         self.get_main_view_rv(rv_pos)._image_widget.mousePressEvent(mouse_event)
 
+    def zoom_main_view_tiles_until_partial(self):
+        """
+        Zooms each main view tile with data in until it shows at most a third of
+        its dataset's width and height, leaving tile (0, 0) active.  Zooming
+        keeps the view centred, so a point outside the dataset's middle third
+        then starts outside the visible region on any viewport size.
+
+        Raises:
+            AssertionError: if a tile is not zoomed in that far after 12 steps.
+        """
+        rows, cols = self.main_view.get_num_views()
+        for pos in [(row, col) for row in range(rows) for col in range(cols)][::-1]:
+            rv = self.get_main_view_rv(pos)
+            ds = rv.get_raster_data()
+            if ds is None:
+                continue
+            self.activate_main_view_rv(pos)
+            for _ in range(12):
+                region = rv.get_visible_region()
+                if 3 * region.width() <= ds.get_width() and 3 * region.height() <= ds.get_height():
+                    break
+                self.click_main_view_zoom_in()
+            else:
+                raise AssertionError(f"main view tile {pos} could not be zoomed in to a partial view")
+
     @run_in_wiser_decorator
     def select_main_view_zoom_option(self, scale: float):
         """

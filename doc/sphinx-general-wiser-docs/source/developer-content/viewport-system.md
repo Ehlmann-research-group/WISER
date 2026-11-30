@@ -145,7 +145,7 @@ classDiagram
 - The `_propagate_scroll` flag that prevents infinite scroll-sync loops between linked views
 
 **Does not control:**
-- What zoom level results from `Ctrl+wheel` (delegated to `RasterView.scale_image_around_point`)
+- What zoom level results from `Ctrl+wheel` (delegated to the parent `RasterPane`'s zoom-in and zoom-out)
 - Image content
 - Signal emission
 

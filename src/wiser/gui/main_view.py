@@ -540,8 +540,9 @@ class MainViewWidget(RasterPane):
     def _on_link_view_scroll(self, checked):
         """
         This function handles when the user links or unlinks raster-view
-        scrolling.  When raster-view scrolling is linked, all raster views must
-        be updated to show the same coordinates as the top left raster view.
+        scrolling.  When raster-view scrolling is linked, every raster view
+        takes the active raster view's scroll position and its scale, or the
+        scale that shows the same ground for a spatial link (see set_scale()).
         """
 
         (
