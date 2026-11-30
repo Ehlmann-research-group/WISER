@@ -754,7 +754,7 @@ class TestContextPaneClickRecenter(unittest.TestCase):
             datasets[path] = tm.load_dataset(path)
         tm.set_main_view_rv((0, 0), datasets[left_path].get_id())
         tm.set_main_view_rv((0, 1), datasets[right_path].get_id())
-        self.test_model.zoom_main_view_tiles_until_partial()
+        tm.zoom_main_view_tiles_until_partial()
         tm.set_context_pane_dataset_chooser_id(datasets[context_path or left_path].get_id())
         return datasets
 
@@ -868,7 +868,7 @@ class TestContextPaneClickRecenter(unittest.TestCase):
     def test_single_view_recenters_on_click(self):
         tm = self.test_model
         dataset = tm.load_dataset(self.CALTECH)
-        self.test_model.zoom_main_view_tiles_until_partial()
+        tm.zoom_main_view_tiles_until_partial()
         tm.set_context_pane_dataset_chooser_id(dataset.get_id())
         self.assertFalse(self._contains((0, 0), self.CLICK))
 

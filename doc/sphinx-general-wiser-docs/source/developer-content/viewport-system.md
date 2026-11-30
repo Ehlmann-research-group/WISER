@@ -141,7 +141,7 @@ classDiagram
 
 **Controls:**
 - Horizontal and vertical scrollbar state
-- Intercepting `Ctrl+wheel` and converting it to a zoom call on the parent `RasterView`
+- Intercepting `Ctrl+wheel` and converting it to a zoom call on the parent `RasterPane`
 - The `_propagate_scroll` flag that prevents infinite scroll-sync loops between linked views
 
 **Does not control:**
@@ -357,7 +357,7 @@ sequenceDiagram
 
 **Zoom pane scrolled** — `viewport_change` → `App._on_zoom_viewport_change` → `MainViewWidget.set_viewport_highlight()` updates the small box drawn on the main view showing where the zoom pane is looking.
 
-**User clicks a pixel in the main view** — `click_pixel` → `App._on_mainview_raster_pixel_select` → centers and highlights the pixel in the zoom pane, updates the context pane dataset, and pushes the pixel spectrum to the spectrum plot. With linked views the zoom pane keeps its dataset and centers the pixel mapped into it.
+**User clicks a pixel in the main view** — `click_pixel` → `App._on_mainview_raster_pixel_select` → centers and highlights the pixel in the zoom pane, updates the context pane dataset, and pushes the pixel spectrum to the spectrum plot. With linked views the zoom pane keeps its dataset and centers the pixel mapped into it, or shows the clicked dataset when its own cannot link to it.
 
 **User clicks a pixel in the context pane** — `click_pixel` → `App._on_context_raster_pixel_select` → `MainViewWidget.make_point_visible()` scrolls the main view so the clicked location is visible.
 

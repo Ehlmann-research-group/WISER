@@ -749,8 +749,8 @@ class RasterPane(QWidget):
     def _update_active_frame(self) -> None:
         """
         Draws a frame around the active raster-view's scroll area when the pane
-        shows more than one raster-view, and clears it from every other
-        raster-view.
+        shows more than one raster-view, and gives every other raster-view a
+        transparent border of the same width, so all views keep the same size.
         """
         active = self.get_active_rasterview()
         multi_view = self.is_multi_view()

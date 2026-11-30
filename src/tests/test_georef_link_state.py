@@ -782,6 +782,22 @@ def test_linked_zoom_pane_switches_to_the_clicked_dataset_when_it_cannot_link(mo
 
 
 @pytest.mark.integration
+def test_linked_zoom_pane_shows_the_clicked_dataset_when_it_has_none(model, tmp_path):
+    a, b = _fine_and_coarse(model, tmp_path)
+    closed = model.load_dataset(np.zeros((1, 30, 20), dtype=np.float32))
+    _grid_at_8x(model, [b, a])
+    _show_zoom_pane_on(model, closed)
+    model.close_dataset(closed.get_id())
+    assert model.get_zoom_pane_dataset() is None
+    assert model.click_link_button()
+
+    model.click_raster_coord_main_view_rv((0, 1), (84, 70))
+
+    assert model.get_zoom_pane_dataset() is a
+    assert model.get_zoom_pane_selected_pixel() == (84, 70)
+
+
+@pytest.mark.integration
 def test_context_pane_on_a_coarser_dataset_recentres_only_when_the_main_view_leaves_it(model, tmp_path):
     a, b = _fine_and_coarse(model, tmp_path)
     model.set_main_view_rv((0, 0), a.get_id())
