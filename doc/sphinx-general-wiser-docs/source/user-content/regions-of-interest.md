@@ -90,7 +90,7 @@ Right-click **inside a selection** for the ROI context menu:
 | **Edit ROI information...** | Rename, recolor, change the description |
 | **Show ROI average spectrum** | Plots the mean spectrum of every pixel in the ROI. Collect it to keep it. |
 | **Make ROI into mask** | Creates a new single-band dataset, 1 inside the ROI and 0 outside — usable directly in band math |
-| **Export ROI...** | Writes the ROI geometry as GeoJSON |
+| **Export ROI...** | Writes the ROI geometry as GeoJSON, in longitude and latitude (see [Persistence](#persistence)) |
 | **Export all spectra in ROI...** | Writes every pixel's spectrum to an ASCII file |
 | **Edit selection *n* geometry** | Adjust one shape |
 | **Delete selection *n* from ROI...** | Remove one shape |
@@ -148,7 +148,16 @@ save, its average spectrum is kept as a **snapshot**: it still plots, but WISER
 can no longer recompute it from the image.
 
 GeoJSON export is the route for taking ROIs to GIS software or to a colleague
-not using WISER.
+not using WISER. WISER writes RFC 7946 GeoJSON: WGS84 longitude and latitude
+in degrees, mapped through the geotransform and coordinate system of the dataset
+in the view you right-clicked. Each pixel is exported as the square of its four
+corners, a rectangle by its outer corners, and a polygon by its vertices. An
+image that is not georeferenced has no longitude or latitude, so WISER refuses
+the export and says why.
+
+**File ▸ Import regions of interest...** reads a GeoJSON file's coordinates as
+pixel positions, so it does not place a file WISER exported back on the image.
+Keep ROIs you want to reopen in WISER in a project.
 
 ---
 

@@ -326,6 +326,10 @@ class MainViewWidget(RasterPane):
             self.roi_selection_changed.emit(None, None)
 
     def _on_export_regions_of_interest(self, rasterview):
+        dataset = rasterview.get_raster_data()
+        if self._refuse_roi_export(dataset):
+            return
+
         selected = QFileDialog.getSaveFileName(
             self,
             self.tr("Export All Regions of Interest"),
@@ -337,7 +341,7 @@ class MainViewWidget(RasterPane):
             all_rois = self._app_state.get_rois()
             # TODO(donnie):  Find all ROIs compatible with the rasterview's
             #     current data-set.
-            roi_export.export_roi_list_to_geojson_file(all_rois, selected[0])
+            roi_export.export_roi_list_to_geojson_file(all_rois, dataset, selected[0])
 
     def _on_export_image_visible_area(self, rasterview):
         visible = rasterview.get_visible_region()

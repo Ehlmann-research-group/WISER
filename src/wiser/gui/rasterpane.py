@@ -29,6 +29,7 @@ from wiser.raster.dataset import (
     transform_geo_coord,
 )
 from wiser.raster.dataset import DisplayBands, find_display_bands
+from wiser.raster.mosaic_ingestion import is_dataset_georeferenced
 from wiser.raster.roi import RegionOfInterest
 from wiser.raster.selection import SelectionType, SinglePixelSelection
 from wiser.raster.spectra_export import export_roi_pixel_spectra
@@ -1914,7 +1915,28 @@ class RasterPane(QWidget):
         spectrum = ROIAverageSpectrum(rasterview.get_raster_data(), roi)
         self._app_state.set_active_spectrum(spectrum)
 
+    def _refuse_roi_export(self, dataset: RasterDataSet) -> bool:
+        """
+        Returns True, after telling the user why, if ROIs drawn on ``dataset``
+        cannot be exported to GeoJSON because ``dataset`` is not georeferenced.
+        """
+        if is_dataset_georeferenced(dataset):
+            return False
+        QMessageBox.warning(
+            self,
+            self.tr("Cannot Export ROIs"),
+            self.tr(
+                'Dataset "{0}" is not georeferenced, so its ROIs cannot be exported to GeoJSON, '
+                "which records longitude and latitude."
+            ).format(dataset.get_name()),
+        )
+        return True
+
     def _on_export_region_of_interest(self, roi: RegionOfInterest, rasterview: RasterView) -> None:
+        dataset = rasterview.get_raster_data()
+        if self._refuse_roi_export(dataset):
+            return
+
         selected = QFileDialog.getSaveFileName(
             self,
             self.tr("Export Region of Interest:  {0}").format(roi.get_name()),
@@ -1923,7 +1945,7 @@ class RasterPane(QWidget):
         )
 
         if selected[0]:
-            roi_export.export_roi_to_geojson_file(roi, selected[0])
+            roi_export.export_roi_to_geojson_file(roi, dataset, selected[0])
 
     def _on_export_roi_pixel_spectra(self, roi: RegionOfInterest, rasterview: RasterView) -> None:
         # If the ROI has a lot of pixels, confirm with the user.

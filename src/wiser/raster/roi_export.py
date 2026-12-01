@@ -1,11 +1,12 @@
 import json
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from PySide6.QtCore import *
 
-from osgeo import gdal, gdalconst, ogr
+from osgeo import gdal, gdalconst, ogr, osr
 
+from .mosaic_ingestion import is_dataset_georeferenced
 from .roi import RegionOfInterest
 from .selection import (
     SelectionType,
@@ -15,28 +16,108 @@ from .selection import (
     PolygonSelection,
 )
 
+if TYPE_CHECKING:
+    from .dataset import RasterDataSet
+
 
 logger = logging.getLogger(__name__)
 
 
-def export_roi_list_to_geojson_file(roi_list: List[RegionOfInterest], filename, pretty=False):
+def _wgs84() -> osr.SpatialReference:
+    wgs84 = osr.SpatialReference()
+    wgs84.ImportFromEPSG(4326)
+    wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    return wgs84
+
+
+def _raster_to_lon_lat(dataset: "RasterDataSet") -> Callable[[float, float], Tuple[float, float]]:
     """
-    This function exports a list of Regions of Interest into a GeoJSON file.
+    Returns a function mapping a raster point ``(x, y)`` of ``dataset``, where
+    pixel ``(c, r)`` covers ``[c, c + 1) x [r, r + 1)``, to WGS84
+    ``(longitude, latitude)`` in degrees, through the dataset's geotransform
+    and spatial reference.
+
+    Raises ``ValueError`` if ``dataset`` is not georeferenced (see
+    ``is_dataset_georeferenced``), and ``RuntimeError`` if GDAL has no
+    transformation from its spatial reference to WGS84 or cannot transform a
+    point.
     """
+    if not is_dataset_georeferenced(dataset):
+        raise ValueError(
+            f'Dataset "{dataset.get_name()}" is not georeferenced, so its ROIs cannot be '
+            + "exported to GeoJSON, which records longitude and latitude."
+        )
+    geo_transform = dataset.get_geo_transform()
+    with osr.ExceptionMgr(useExceptions=True):
+        transform = osr.CoordinateTransformation(dataset.get_spatial_ref(), _wgs84())
+
+    def to_lon_lat(x: float, y: float) -> Tuple[float, float]:
+        gx, gy = gdal.ApplyGeoTransform(geo_transform, x, y)
+        with osr.ExceptionMgr(useExceptions=True):
+            lon, lat, _ = transform.TransformPoint(gx, gy)
+        return (lon, lat)
+
+    return to_lon_lat
+
+
+def _polygon(corners: List[Tuple[float, float]], to_lon_lat) -> ogr.Geometry:
+    """A polygon through the raster points ``corners``, in longitude and latitude."""
+    ring = ogr.Geometry(ogr.wkbLinearRing)
+    for x, y in corners:
+        ring.AddPoint_2D(*to_lon_lat(x, y))
+    ring.CloseRings()
+
+    poly = ogr.Geometry(ogr.wkbPolygon)
+    poly.AddGeometry(ring)
+    return poly
+
+
+def _roi_feature_defn() -> ogr.FeatureDefn:
+    """The fields of an exported ROI feature."""
+    feature_def = ogr.FeatureDefn("ROI")
+    feature_def.AddFieldDefn(ogr.FieldDefn("name"))
+    feature_def.AddFieldDefn(ogr.FieldDefn("color"))
+    feature_def.AddFieldDefn(ogr.FieldDefn("description"))
+    feature_def.AddFieldDefn(ogr.FieldDefn("raster_width", ogr.OFTInteger))
+    feature_def.AddFieldDefn(ogr.FieldDefn("raster_height", ogr.OFTInteger))
+    return feature_def
+
+
+def _pixel_polygon(p: QPoint, to_lon_lat) -> ogr.Geometry:
+    x, y = p.x(), p.y()
+    return _polygon([(x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1)], to_lon_lat)
+
+
+def export_roi_list_to_geojson_file(
+    roi_list: List[RegionOfInterest], dataset: "RasterDataSet", filename, pretty=False
+):
+    """
+    Exports a list of Regions of Interest drawn on ``dataset`` into an RFC 7946
+    GeoJSON file: a FeatureCollection whose coordinates are WGS84 longitude
+    and latitude, with no ``crs`` member.  See :func:`roi_to_ogr_feature` for
+    how each selection maps to a geometry.
+
+    Raises ``ValueError`` if ``dataset`` is not georeferenced, before the file
+    is created.
+    """
+    to_lon_lat = _raster_to_lon_lat(dataset)
+    features = [roi_to_ogr_feature(roi, to_lon_lat) for roi in roi_list]
 
     driver = gdal.GetDriverByName("GeoJSON")
-    dataset = driver.Create(filename, 0, 0)
-    layer = dataset.CreateLayer("ROIs")
-    # layer.CreateField(ogr.FieldDefn('raster_width', ogr.OFTInteger))
-    # layer.CreateField(ogr.FieldDefn('raster_height', ogr.OFTInteger))
+    output = driver.Create(filename, 0, 0)
+    layer = output.CreateLayer("ROIs", srs=_wgs84(), options=["RFC7946=YES"])
+    feature_def = _roi_feature_defn()
+    for i in range(feature_def.GetFieldCount()):
+        layer.CreateField(feature_def.GetFieldDefn(i))
 
-    for roi in roi_list:
-        feature = roi_to_ogr_feature(roi)
-        layer.CreateFeature(feature)
+    for feature in features:
+        layer_feature = ogr.Feature(layer.GetLayerDefn())
+        layer_feature.SetFrom(feature)
+        layer.CreateFeature(layer_feature)
 
     # This causes the dataset to be written back to disk.
     layer = None
-    dataset = None
+    output = None
     driver = None
 
     if pretty:
@@ -47,37 +128,33 @@ def export_roi_list_to_geojson_file(roi_list: List[RegionOfInterest], filename, 
             json.dump(data, f, indent=2)
 
 
-def export_roi_to_geojson_file(roi: RegionOfInterest, filename, pretty=False):
+def export_roi_to_geojson_file(roi: RegionOfInterest, dataset: "RasterDataSet", filename, pretty=False):
     """
-    This function exports a single Region of Interest into a GeoJSON file.
+    Exports a single Region of Interest drawn on ``dataset`` into an RFC 7946
+    GeoJSON file, as :func:`export_roi_list_to_geojson_file` does.
     """
-
-    feature = roi_to_ogr_feature(roi)
-    json_str = feature.ExportToJson()
-
-    with open(filename, "w") as f:
-        if pretty:
-            data = json.loads(json_str)
-            json.dump(data, f, indent=2)
-        else:
-            f.write(json_str)
+    export_roi_list_to_geojson_file([roi], dataset, filename, pretty)
 
 
-def roi_to_ogr_feature(roi: RegionOfInterest) -> ogr.Feature:
+def roi_to_ogr_feature(
+    roi: RegionOfInterest, to_lon_lat: Callable[[float, float], Tuple[float, float]]
+) -> ogr.Feature:
     """
-    This function converts a Region of Interest into a GDAL/OGR Feature object.
+    Converts a Region of Interest into a GDAL/OGR Feature whose geometry is
+    in the longitude and latitude ``to_lon_lat`` maps raster points to (see
+    :func:`_raster_to_lon_lat`).  Pixel ``(c, r)`` covers the raster area
+    ``[c, c + 1) x [r, r + 1)``: a single pixel becomes the polygon of its
+    corners, a multi-pixel selection a multipolygon of them, a rectangle the
+    polygon of its corners, and a polygon the polygon through its vertices.
+
+    Raises ``ValueError`` if the ROI contains a selection type WISER cannot
+    export.
     """
     selections = roi.get_selections()
 
     # The feature records the metadata of the ROI as well as its geometry.
 
-    feature_def = ogr.FeatureDefn("ROI")
-    feature_def.AddFieldDefn(ogr.FieldDefn("name"))
-    feature_def.AddFieldDefn(ogr.FieldDefn("color"))
-    feature_def.AddFieldDefn(ogr.FieldDefn("description"))
-    feature_def.AddFieldDefn(ogr.FieldDefn("raster_width", ogr.OFTInteger))
-    feature_def.AddFieldDefn(ogr.FieldDefn("raster_height", ogr.OFTInteger))
-    feature = ogr.Feature(feature_def)
+    feature = ogr.Feature(_roi_feature_defn())
 
     # Set the ROI's metadata on the feature.
 
@@ -97,42 +174,31 @@ def roi_to_ogr_feature(roi: RegionOfInterest) -> ogr.Feature:
         sel_type = sel.get_type()
 
         if sel_type == SelectionType.SINGLE_PIXEL:
-            point = ogr.Geometry(ogr.wkbPoint)
-            p = sel.get_pixel()
-            point.AddPoint(p.x(), p.y())
+            poly = _pixel_polygon(sel.get_pixel(), to_lon_lat)
 
             if geom is not None:
-                geom.AddGeometry(point)
+                geom.AddGeometry(poly)
             else:
-                geom = point
+                geom = poly
 
         elif sel_type == SelectionType.MULTI_PIXEL:
-            multi_point = ogr.Geometry(ogr.wkbMultiPoint)
+            multi_poly = ogr.Geometry(ogr.wkbMultiPolygon)
 
             for p in sel.get_pixels():
-                point = ogr.Geometry(ogr.wkbPoint)
-                point.AddPoint(p.x(), p.y())
-                multi_point.AddGeometry(point)
+                multi_poly.AddGeometry(_pixel_polygon(p, to_lon_lat))
 
             if geom is not None:
-                geom.AddGeometry(multi_point)
+                geom.AddGeometry(multi_poly)
             else:
-                geom = multi_point
+                geom = multi_poly
 
         elif sel_type == SelectionType.RECTANGLE:
-            # OGR doesn't have a specific type for rectangles.  Should be fun.
-
+            # The bottom-right point is the corner after the last pixel.
             p1 = sel.get_top_left()
             p2 = sel.get_bottom_right()
-
-            ring = ogr.Geometry(ogr.wkbLinearRing)
-            ring.AddPoint(p1.x(), p1.y())
-            ring.AddPoint(p2.x(), p1.y())
-            ring.AddPoint(p2.x(), p2.y())
-            ring.AddPoint(p1.x(), p2.y())
-
-            poly = ogr.Geometry(ogr.wkbPolygon)
-            poly.AddGeometry(ring)
+            poly = _polygon(
+                [(p1.x(), p1.y()), (p2.x(), p1.y()), (p2.x(), p2.y()), (p1.x(), p2.y())], to_lon_lat
+            )
 
             if geom is not None:
                 geom.AddGeometry(poly)
@@ -140,12 +206,7 @@ def roi_to_ogr_feature(roi: RegionOfInterest) -> ogr.Feature:
                 geom = poly
 
         elif sel_type == SelectionType.POLYGON:
-            ring = ogr.Geometry(ogr.wkbLinearRing)
-            for p in sel.get_points():
-                ring.AddPoint(p.x(), p.y())
-
-            poly = ogr.Geometry(ogr.wkbPolygon)
-            poly.AddGeometry(ring)
+            poly = _polygon([(p.x(), p.y()) for p in sel.get_points()], to_lon_lat)
 
             if geom is not None:
                 geom.AddGeometry(poly)

@@ -92,7 +92,12 @@ See {doc}`Spectra and Spectral Libraries <spectra-and-libraries>` and
 - **Right-click an ROI ▸ Export ROI...** — one ROI as GeoJSON
 - Image context menu ▸ **Export all ROIs...** — every ROI at once
 
-Read them back with **File ▸ Import regions of interest...**.
+The GeoJSON is in WGS84 longitude and latitude (RFC 7946), from the
+georeferencing of the image you right-clicked, so it opens in place in GIS
+software. WISER refuses to export ROIs from an image that is not georeferenced.
+**File ▸ Import regions of interest...** reads coordinates as pixel positions,
+so it does not place an exported file back on the image; keep ROIs for WISER in
+a {doc}`project <projects>`.
 
 ---
 
