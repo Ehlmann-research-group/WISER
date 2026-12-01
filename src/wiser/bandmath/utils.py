@@ -348,7 +348,7 @@ def save_image_from_bandmath_result(
             ds.copy_spectral_metadata(expr_info.spectral_metadata_source)
         ds.set_data_ignore_value(ignore_value)
         if loader:
-            loader.save_dataset_as(ds, save_path, format="ENVI")
+            loader.save_dataset_as(ds, save_path, format="ENVI", config=None)
 
         return ds
     elif result_type == VariableType.IMAGE_CUBE:
