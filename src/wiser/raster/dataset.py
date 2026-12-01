@@ -139,15 +139,15 @@ def reference_pixel_to_target_pixel_ds(
         # Pixel links mean the datasets have the same width and height
         pass
     elif link_state == GeographicLinkState.SPATIAL:
+        # The target pixel is the one containing the reference pixel's centre;
+        # floor puts a centre just outside the top or left edge at -1.
         geo_coords = transform_geo_coord(
-            reference_dataset.to_geographic_coords((x, y)),
+            reference_dataset.to_geographic_coords((x + 0.5, y + 0.5)),
             reference_dataset.get_spatial_ref(),
             target_dataset.get_spatial_ref(),
         )
-        transformed_center = target_dataset.geo_to_pixel_coords(geo_coords)
-
-        x = transformed_center[0]
-        y = transformed_center[1]
+        px, py = target_dataset.geo_to_pixel_coords_exact(geo_coords)
+        x, y = math.floor(px), math.floor(py)
     else:
         raise ValueError(f"Uknown dataset link state: {link_state}")
     return (x, y)
