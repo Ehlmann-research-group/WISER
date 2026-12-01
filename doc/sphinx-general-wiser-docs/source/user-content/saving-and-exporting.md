@@ -95,9 +95,12 @@ See {doc}`Spectra and Spectral Libraries <spectra-and-libraries>` and
 The GeoJSON is in WGS84 longitude and latitude (RFC 7946), from the
 georeferencing of the image you right-clicked, so it opens in place in GIS
 software. WISER refuses to export ROIs from an image that is not georeferenced.
-**File ▸ Import regions of interest...** reads coordinates as pixel positions,
-so it does not place an exported file back on the image; keep ROIs for WISER in
-a {doc}`project <projects>`.
+For an image on another body, such as Mars, WISER asks first, then writes
+longitude and latitude in the image's own geographic coordinate system with a
+`crs` member naming it. **File ▸ Import regions of interest...** converts a
+file's coordinates onto the image in the active Main View tile, so an exported
+file comes back in place. See
+{doc}`Regions of Interest <regions-of-interest>`.
 
 ---
 

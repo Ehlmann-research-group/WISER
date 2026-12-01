@@ -104,7 +104,8 @@ Right-click **inside a selection** for the ROI context menu:
 
 Session-wide equivalents:
 
-- **File ▸ Import regions of interest...** — read ROIs from a GeoJSON file
+- **File ▸ Import regions of interest...** — read ROIs from a GeoJSON file onto
+  the image in the active Main View tile (see [Persistence](#persistence))
 - Image context menu ▸ **Export all ROIs...** — write every ROI at once
 
 :::{figure} ../_static/tutorials/t3_roi_spectra.png
@@ -155,9 +156,21 @@ corners, a rectangle by its outer corners, and a polygon by its vertices. An
 image that is not georeferenced has no longitude or latitude, so WISER refuses
 the export and says why.
 
-**File ▸ Import regions of interest...** reads a GeoJSON file's coordinates as
-pixel positions, so it does not place a file WISER exported back on the image.
-Keep ROIs you want to reopen in WISER in a project.
+An image on another body, such as Mars, has no transformation to WGS84. WISER
+warns that the file will not line up with Earth maps and asks before exporting.
+If you go ahead, the file holds longitude and latitude in the image's own
+geographic coordinate system, named by a `crs` member that GDAL and QGIS read.
+
+Importing places the ROIs on the image in the active Main View tile (or the
+tile you right-clicked for **Import ROIs...**): WISER converts each coordinate
+from the file's coordinate system to that image's pixels. A file with no `crs`
+member is WGS84 longitude and latitude. Vertices are rounded to the nearest
+pixel corner, and a point selects the pixel it falls in, so a file WISER
+exported comes back as the same selections on the same image. A pixel square
+always comes back as a single-pixel selection, even if it was drawn as a
+one-pixel rectangle. WISER refuses the import, and creates no ROI, when the
+image is not georeferenced or the file's coordinate system cannot be
+transformed to the image's (for example a Mars file onto an Earth image).
 
 ---
 

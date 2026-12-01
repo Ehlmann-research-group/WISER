@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 from typing import Any, Callable, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from PySide6.QtCore import *
@@ -30,26 +31,81 @@ def _wgs84() -> osr.SpatialReference:
     return wgs84
 
 
-def _raster_to_lon_lat(dataset: "RasterDataSet") -> Callable[[float, float], Tuple[float, float]]:
-    """
-    Returns a function mapping a raster point ``(x, y)`` of ``dataset``, where
-    pixel ``(c, r)`` covers ``[c, c + 1) x [r, r + 1)``, to WGS84
-    ``(longitude, latitude)`` in degrees, through the dataset's geotransform
-    and spatial reference.
-
-    Raises ``ValueError`` if ``dataset`` is not georeferenced (see
-    ``is_dataset_georeferenced``), and ``RuntimeError`` if GDAL has no
-    transformation from its spatial reference to WGS84 or cannot transform a
-    point.
-    """
+def _require_georeferenced(dataset: "RasterDataSet") -> None:
+    """Raises ``ValueError`` if ``dataset`` is not georeferenced (see ``is_dataset_georeferenced``)."""
     if not is_dataset_georeferenced(dataset):
         raise ValueError(
             f'Dataset "{dataset.get_name()}" is not georeferenced, so its ROIs cannot be '
-            + "exported to GeoJSON, which records longitude and latitude."
+            + "exported to or imported from GeoJSON, which records longitude and latitude."
         )
+
+
+def has_wgs84_transformation(srs: osr.SpatialReference) -> bool:
+    """
+    True if GDAL can build a transformation from ``srs`` to WGS84, which is
+    how an Earth CRS is told from one on another body, such as Mars.
+    """
+    try:
+        with osr.ExceptionMgr(useExceptions=True):
+            osr.CoordinateTransformation(srs, _wgs84())
+    except RuntimeError:
+        return False
+    return True
+
+
+def _export_crs(dataset: "RasterDataSet", non_earth_crs: bool) -> osr.SpatialReference:
+    """
+    The CRS an export of ROIs drawn on ``dataset`` is written in: WGS84 for an
+    Earth CRS, or with ``non_earth_crs`` the geographic CRS that the dataset's
+    CRS is based on.  Both use the traditional GIS axis order (longitude first).
+
+    Raises ``ValueError`` if ``dataset`` is not georeferenced, or if
+    ``non_earth_crs`` does not match whether its CRS transforms to WGS84.
+    """
+    _require_georeferenced(dataset)
+    srs = dataset.get_spatial_ref()
+    earth = has_wgs84_transformation(srs)
+    if earth and non_earth_crs:
+        raise ValueError(
+            f'Dataset "{dataset.get_name()}" has an Earth CRS, so its ROIs are exported as '
+            + "RFC 7946 WGS84 longitude and latitude, not with non_earth_crs."
+        )
+    if not earth and not non_earth_crs:
+        raise ValueError(
+            f'The CRS "{srs.GetName()}" of dataset "{dataset.get_name()}" is not an Earth CRS: '
+            + "no transformation to WGS84 exists.  Pass non_earth_crs=True to export longitude "
+            + "and latitude in its own geographic CRS."
+        )
+    if earth:
+        return _wgs84()
+    geog = srs.CloneGeogCS()
+    geog.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    return geog
+
+
+def _crs_member(srs: osr.SpatialReference) -> Dict[str, Any]:
+    """
+    The GeoJSON 2008 ``crs`` member naming ``srs``: an OGC URN for a CRS with
+    an authority code, otherwise its WKT, both of which GDAL reads back.
+    """
+    authority, code = srs.GetAuthorityName(None), srs.GetAuthorityCode(None)
+    name = f"urn:ogc:def:crs:{authority}::{code}" if authority else srs.ExportToWkt()
+    return {"type": "name", "properties": {"name": name}}
+
+
+def _raster_to_lon_lat(
+    dataset: "RasterDataSet", crs: osr.SpatialReference
+) -> Callable[[float, float], Tuple[float, float]]:
+    """
+    Returns a function mapping a raster point ``(x, y)`` of ``dataset``, where
+    pixel ``(c, r)`` covers ``[c, c + 1) x [r, r + 1)``, to ``(longitude,
+    latitude)`` in degrees in the geographic CRS ``crs``, through the
+    dataset's geotransform and spatial reference.  The function raises
+    ``RuntimeError`` if GDAL cannot transform a point.
+    """
     geo_transform = dataset.get_geo_transform()
     with osr.ExceptionMgr(useExceptions=True):
-        transform = osr.CoordinateTransformation(dataset.get_spatial_ref(), _wgs84())
+        transform = osr.CoordinateTransformation(dataset.get_spatial_ref(), crs)
 
     def to_lon_lat(x: float, y: float) -> Tuple[float, float]:
         gx, gy = gdal.ApplyGeoTransform(geo_transform, x, y)
@@ -58,6 +114,39 @@ def _raster_to_lon_lat(dataset: "RasterDataSet") -> Callable[[float, float], Tup
         return (lon, lat)
 
     return to_lon_lat
+
+
+def _geo_to_raster(
+    dataset: "RasterDataSet", srs: osr.SpatialReference
+) -> Callable[[float, float], Tuple[float, float]]:
+    """
+    Returns a function mapping a coordinate ``(x, y)`` in ``srs``, x first,
+    to the raster point of ``dataset`` it falls on.
+
+    Raises ``ValueError`` if ``dataset`` is not georeferenced, if no
+    transformation exists from ``srs`` to the dataset's CRS, or if the
+    dataset's geotransform cannot be inverted.  The function raises
+    ``RuntimeError`` if GDAL cannot transform a point.
+    """
+    _require_georeferenced(dataset)
+    try:
+        with osr.ExceptionMgr(useExceptions=True):
+            transform = osr.CoordinateTransformation(srs, dataset.get_spatial_ref())
+    except RuntimeError as e:
+        raise ValueError(
+            f'No transformation exists from the file\'s CRS "{srs.GetName()}" to the CRS '
+            + f'"{dataset.get_spatial_ref().GetName()}" of dataset "{dataset.get_name()}".'
+        ) from e
+    inv_geo_transform = gdal.InvGeoTransform(dataset.get_geo_transform())
+    if inv_geo_transform is None:
+        raise ValueError(f'The geotransform of dataset "{dataset.get_name()}" is not invertible.')
+
+    def to_raster(x: float, y: float) -> Tuple[float, float]:
+        with osr.ExceptionMgr(useExceptions=True):
+            gx, gy, _ = transform.TransformPoint(x, y)
+        return tuple(gdal.ApplyGeoTransform(inv_geo_transform, gx, gy))
+
+    return to_raster
 
 
 def _polygon(corners: List[Tuple[float, float]], to_lon_lat) -> ogr.Geometry:
@@ -89,23 +178,37 @@ def _pixel_polygon(p: QPoint, to_lon_lat) -> ogr.Geometry:
 
 
 def export_roi_list_to_geojson_file(
-    roi_list: List[RegionOfInterest], dataset: "RasterDataSet", filename, pretty=False
+    roi_list: List[RegionOfInterest],
+    dataset: "RasterDataSet",
+    filename,
+    pretty=False,
+    non_earth_crs: bool = False,
 ):
     """
-    Exports a list of Regions of Interest drawn on ``dataset`` into an RFC 7946
-    GeoJSON file: a FeatureCollection whose coordinates are WGS84 longitude
-    and latitude, with no ``crs`` member.  See :func:`roi_to_ogr_feature` for
-    how each selection maps to a geometry.
+    Exports a list of Regions of Interest drawn on ``dataset`` into a GeoJSON
+    FeatureCollection.  See :func:`roi_to_ogr_feature` for how each selection
+    maps to a geometry.
 
-    Raises ``ValueError`` if ``dataset`` is not georeferenced, before the file
-    is created.
+    For a dataset with an Earth CRS the file is RFC 7946: WGS84 longitude and
+    latitude, with no ``crs`` member.  Rings keep the order of the selection's
+    corners or vertices, and an ROI of several selections is one geometry
+    collection, so an import gives back the same selections.  A dataset whose CRS has no
+    transformation to WGS84 (another body, such as Mars) is exported only with
+    ``non_earth_crs=True``: longitude and latitude in the geographic CRS its
+    CRS is based on, named by a GeoJSON 2008 ``crs`` member.
+
+    Raises ``ValueError``, before the file is created, if ``dataset`` is not
+    georeferenced or ``non_earth_crs`` does not match whether its CRS
+    transforms to WGS84.
     """
-    to_lon_lat = _raster_to_lon_lat(dataset)
+    crs = _export_crs(dataset, non_earth_crs)
+    to_lon_lat = _raster_to_lon_lat(dataset, crs)
     features = [roi_to_ogr_feature(roi, to_lon_lat) for roi in roi_list]
 
+    # With no layer CRS, GDAL writes the coordinates as given and no ``crs`` member.
     driver = gdal.GetDriverByName("GeoJSON")
     output = driver.Create(filename, 0, 0)
-    layer = output.CreateLayer("ROIs", srs=_wgs84(), options=["RFC7946=YES"])
+    layer = output.CreateLayer("ROIs")
     feature_def = _roi_feature_defn()
     for i in range(feature_def.GetFieldCount()):
         layer.CreateField(feature_def.GetFieldDefn(i))
@@ -120,20 +223,25 @@ def export_roi_list_to_geojson_file(
     output = None
     driver = None
 
-    if pretty:
+    if pretty or non_earth_crs:
         with open(filename) as f:
             data = json.load(f)
 
+        if non_earth_crs:
+            data = {"type": data["type"], "crs": _crs_member(crs), **data}
+
         with open(filename, "w") as f:
-            json.dump(data, f, indent=2)
+            json.dump(data, f, indent=2 if pretty else None)
 
 
-def export_roi_to_geojson_file(roi: RegionOfInterest, dataset: "RasterDataSet", filename, pretty=False):
+def export_roi_to_geojson_file(
+    roi: RegionOfInterest, dataset: "RasterDataSet", filename, pretty=False, non_earth_crs: bool = False
+):
     """
-    Exports a single Region of Interest drawn on ``dataset`` into an RFC 7946
-    GeoJSON file, as :func:`export_roi_list_to_geojson_file` does.
+    Exports a single Region of Interest drawn on ``dataset`` into a GeoJSON
+    file, as :func:`export_roi_list_to_geojson_file` does.
     """
-    export_roi_list_to_geojson_file([roi], dataset, filename, pretty)
+    export_roi_list_to_geojson_file([roi], dataset, filename, pretty, non_earth_crs)
 
 
 def roi_to_ogr_feature(
@@ -225,31 +333,83 @@ def roi_to_ogr_feature(
     return feature
 
 
-def import_geojson_file_to_rois(filename) -> List[RegionOfInterest]:
+def import_geojson_file_to_rois(filename, dataset: "RasterDataSet") -> List[RegionOfInterest]:
+    """
+    Reads the features of a GeoJSON file as Regions of Interest on
+    ``dataset``, converting each coordinate from the file's CRS to the
+    dataset's raster coordinates through its spatial reference and
+    geotransform.  A file with no ``crs`` member is WGS84 longitude and
+    latitude (RFC 7946); a GeoJSON 2008 ``crs`` member names the file's CRS.
+    See :func:`ogr_feature_to_roi` for how each geometry becomes a selection.
+
+    Raises ``ValueError``, before any ROI is made, if ``dataset`` is not
+    georeferenced or no transformation exists from the file's CRS to the
+    dataset's.
+    """
     logger.info(f"Opening dataset from file {filename}")
-    dataset = gdal.OpenEx(
+    source = gdal.OpenEx(
         filename,
         nOpenFlags=gdalconst.OF_READONLY | gdalconst.OF_VERBOSE_ERROR,
         allowed_drivers=["GeoJSON"],
     )
+    # GeoJSON coordinates are longitude (or easting) first, whatever the CRS's axis order.
+    srs = source.GetLayer(0).GetSpatialRef().Clone()
+    srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    to_raster = _geo_to_raster(dataset, srs)
 
     rois = []
     while True:
-        (feature, layer) = dataset.GetNextFeature()
+        (feature, layer) = source.GetNextFeature()
         if feature is None:
             break
 
         logger.info(f"Feature:  {feature}\tLayer:  {layer}")
 
-        roi = ogr_feature_to_roi(feature)
+        roi = ogr_feature_to_roi(feature, to_raster)
         rois.append(roi)
 
     return rois
 
 
-def ogr_feature_to_roi(feature: ogr.Feature) -> RegionOfInterest:
+def _polygon_selection(geom: ogr.Geometry, to_raster):
     """
-    This function converts a GDAL/OGR Feature object into a Region of Interest.
+    The selection for an OGR polygon: a single pixel for the square of one
+    pixel's corners, a rectangle for an axis-aligned rectangle, otherwise a
+    polygon.  Vertices are rounded to the nearest raster corner.
+    """
+    if geom.GetGeometryCount() > 1:
+        raise ValueError("WISER doesn't know how to handle polygons " + "with multiple sub-geometries.")
+
+    ring = geom.GetGeometryRef(0)
+    points = []
+    for i in range(ring.GetPointCount()):
+        x, y = to_raster(ring.GetX(i), ring.GetY(i))
+        points.append(QPoint(round(x), round(y)))
+    if len(points) > 1 and points[0] == points[-1]:
+        points.pop()
+
+    rect = get_rectangle_from_points(points)
+    if rect is None:
+        return PolygonSelection(points)
+    sel = RectangleSelection(rect[0], rect[1])
+    top_left, bottom_right = sel.get_top_left(), sel.get_bottom_right()
+    if bottom_right - top_left == QPoint(1, 1):
+        return SinglePixelSelection(top_left)
+    return sel
+
+
+def ogr_feature_to_roi(
+    feature: ogr.Feature, to_raster: Callable[[float, float], Tuple[float, float]]
+) -> RegionOfInterest:
+    """
+    Converts a GDAL/OGR Feature into a Region of Interest, mapping its
+    coordinates to raster points with ``to_raster`` (see
+    :func:`_geo_to_raster`).  A point or multipoint selects the pixels that
+    contain its points.  A polygon becomes a selection as
+    :func:`_polygon_selection` describes, and a multipolygon of single-pixel
+    squares a multi-pixel selection; any other multipolygon gives one
+    selection per polygon.  A single-pixel rectangle comes back as a
+    single-pixel selection, since both select the same pixel.
     """
 
     # Try to fetch the ROI's custom attributes off of the OGR Feature.  If this
@@ -297,8 +457,8 @@ def ogr_feature_to_roi(feature: ogr.Feature) -> RegionOfInterest:
 
         if geom_type == ogr.wkbPoint:
             # Single-point selection
-            point = QPoint(geom.GetX(), geom.GetY())
-            sel = SinglePixelSelection(point)
+            x, y = to_raster(geom.GetX(), geom.GetY())
+            sel = SinglePixelSelection(QPoint(math.floor(x), math.floor(y)))
             roi.add_selection(sel)
 
         elif geom_type == ogr.wkbMultiPoint:
@@ -313,38 +473,24 @@ def ogr_feature_to_roi(feature: ogr.Feature) -> RegionOfInterest:
                 child_geom = geom.GetGeometryRef(i)
                 # child_type = child_geom.GetGeometryType() # Should be ogr.wkbPoint
 
-                point = QPoint(child_geom.GetX(), child_geom.GetY())
-                points.append(point)
+                x, y = to_raster(child_geom.GetX(), child_geom.GetY())
+                points.append(QPoint(math.floor(x), math.floor(y)))
 
             sel = MultiPixelSelection(points)
             roi.add_selection(sel)
 
         elif geom_type == ogr.wkbPolygon:
-            # Either a polygon or a rectangle.
+            roi.add_selection(_polygon_selection(geom, to_raster))
 
-            # Get the points in the polygon so we can analyze them.  GDAL/OGR
-            # puts polygon points into a linear-ring sub-geometry, so we have to
-            # pull that out.
-
-            if geom.GetGeometryCount() > 1:
-                raise ValueError(
-                    "WISER doesn't know how to handle polygons " + "with multiple sub-geometries."
-                )
-
-            geom = geom.GetGeometryRef(0)
-
-            points = []
-            for i in range(geom.GetPointCount()):
-                point = QPoint(geom.GetX(i), geom.GetY(i))
-                points.append(point)
-
-            rect = get_rectangle_from_points(points)
-            if rect:
-                sel = RectangleSelection(rect[0], rect[1])
+        elif geom_type == ogr.wkbMultiPolygon:
+            sels = [
+                _polygon_selection(geom.GetGeometryRef(i), to_raster) for i in range(geom.GetGeometryCount())
+            ]
+            if all(isinstance(sel, SinglePixelSelection) for sel in sels):
+                roi.add_selection(MultiPixelSelection([sel.get_pixel() for sel in sels]))
             else:
-                sel = PolygonSelection(points)
-
-            roi.add_selection(sel)
+                for sel in sels:
+                    roi.add_selection(sel)
 
         else:
             raise ValueError(
