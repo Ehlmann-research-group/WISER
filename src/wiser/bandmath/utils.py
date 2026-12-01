@@ -394,7 +394,8 @@ def load_band_from_bandmath_result(
     """
     Load an image-band band-math result as a 1-band dataset.
 
-    ``result`` is a ``SerializedForm`` of a band or a 2-D ndarray.
+    ``result`` is a ``SerializedForm`` of a band or a 2-D ndarray.  A serialized
+    band's dataset holds the band's raw values and its data-ignore value.
 
     Raises AttributeError if ``loader`` is missing, ValueError if a serialized band's
     data is not 2-D, and RuntimeError for any other result type.
@@ -409,11 +410,12 @@ def load_band_from_bandmath_result(
             result,
         )
         assert isinstance(raster_band, (RasterDataDynamicBand, RasterDataBand))
-        arr = raster_band.get_data()
+        arr = raster_band.get_data(filter_data_ignore_value=False)
         if arr.ndim != 2:
             raise ValueError(f"Band result must have 2 dimensions, got shape {arr.shape}")
         cache = app_state.get_cache() if app_state else None
         new_dataset = loader.dataset_from_numpy_array(arr[np.newaxis, :], cache)
+        new_dataset.set_data_ignore_value(raster_band.get_data_ignore())
     elif isinstance(result, np.ndarray):
         # Convert the image band into a 1-band image cube
         result = result[np.newaxis, :]
@@ -459,7 +461,8 @@ def save_band_from_bandmath_result(
     Write an image-band band-math result to ``<output_folder>/<result_name>.img`` as a
     1-band ENVI cube.
 
-    ``result`` is a ``SerializedForm`` of a band or a 2-D ndarray.
+    ``result`` is a ``SerializedForm`` of a band or a 2-D ndarray.  A serialized
+    band's cube holds the band's raw values and its data-ignore value.
 
     Raises AttributeError if ``loader`` or ``app_state`` is missing, ValueError if a
     serialized band's data is not 2-D, and RuntimeError for any other result type.
@@ -479,11 +482,12 @@ def save_band_from_bandmath_result(
             result,
         )
         assert isinstance(raster_band, (RasterDataDynamicBand, RasterDataBand))
-        arr = raster_band.get_data()
+        arr = raster_band.get_data(filter_data_ignore_value=False)
         if arr.ndim != 2:
             raise ValueError(f"Band result must have 2 dimensions, got shape {arr.shape}")
         cache = app_state.get_cache() if app_state else None
         new_dataset = loader.dataset_from_numpy_array(arr[np.newaxis, :], cache)
+        new_dataset.set_data_ignore_value(raster_band.get_data_ignore())
     elif isinstance(result, (np.ndarray, np.ma.MaskedArray)):
         # Convert the image band into a 1-band image cube
         result = result[np.newaxis, :]
