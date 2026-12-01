@@ -1443,11 +1443,13 @@ any remaining service-owned allocations.</p>
 images of the same samples, or images of different samples. The views may
 optionally be linked so that scrolling in one view will automatically update the
 scroll position in the other views.</p>
-<p>The primary constraint for multiple views in the main image window is that they
-will all use the same zoom level. It is not possible to have different views
-with different scroll levels.</p>
-<p>When linked scrolling is turned on, the views will all automatically update to
-match the scroll settings of the top left view.</p>
+<p>Each view has its own zoom level. The zoom controls act on the active view:
+the view with data that was last clicked or zoomed with Ctrl+wheel (or, if that
+view has no data, the first view with data).</p>
+<p>When linked scrolling is turned on, the views follow the active view’s zoom and
+scroll position. Pixel-linked views use the same zoom level; spatially linked
+views are zoomed to show the same ground extent, so a view of a dataset with
+twice the pixel size is shown at twice the zoom level.</p>
 </section>
 <section id="main-window-zoom-window-interactions">
 <span id="main-window--zoom-window-interactions"></span><h2>Main Window / Zoom Window Interactions<a class="headerlink" href="#main-window-zoom-window-interactions" title="Link to this heading">#</a></h2>
@@ -1492,8 +1494,8 @@ mean anything.</p></li>
 matching dataset is open in the main window.</p></li>
 </ul>
 </li>
-<li><p>Click in main window; zoom pane should switch to the clicked-on data set,
-and show the appropriate spectrum in the plot.</p></li>
+<li><p>Click in main window; with linked scrolling off, the zoom pane switches to
+the clicked-on data set and shows the appropriate spectrum in the plot.</p></li>
 <li><p>Click in zoom pane. What should happen in the main image window?</p>
 <ul>
 <li><p>We should only show highlighted pixel in views with the same data set.
@@ -1515,7 +1517,9 @@ spectral data and oman1 mineral map). Linked scrolling is ON.</p></li>
 <ul>
 <li><p>Context window viewport highlight is easy; all main window views are
 showing the same area.</p></li>
-<li><p>Should zoom pane switch to the clicked-on data set? Currently, zoom pane does not.</p></li>
+<li><p>The zoom pane keeps its data set and centers on the clicked location
+mapped into it, or shows the clicked data set when its own cannot link
+to it.</p></li>
 </ul>
 </li>
 <li><p>Click in zoom pane. What should happen in the main image window?</p>

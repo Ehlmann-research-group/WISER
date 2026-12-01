@@ -1012,12 +1012,12 @@ window.runMermaid = runMermaid;</script>
 <p><strong>Controls:</strong></p>
 <ul class="simple">
 <li><p>Horizontal and vertical scrollbar state</p></li>
-<li><p>Intercepting <code class="docutils literal notranslate"><span class="pre">Ctrl+wheel</span></code> and converting it to a zoom call on the parent <code class="docutils literal notranslate"><span class="pre">RasterView</span></code></p></li>
+<li><p>Intercepting <code class="docutils literal notranslate"><span class="pre">Ctrl+wheel</span></code> and converting it to a zoom call on the parent <code class="docutils literal notranslate"><span class="pre">RasterPane</span></code></p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">_propagate_scroll</span></code> flag that prevents infinite scroll-sync loops between linked views</p></li>
 </ul>
 <p><strong>Does not control:</strong></p>
 <ul class="simple">
-<li><p>What zoom level results from <code class="docutils literal notranslate"><span class="pre">Ctrl+wheel</span></code> (delegated to <code class="docutils literal notranslate"><span class="pre">RasterView.scale_image_around_point</span></code>)</p></li>
+<li><p>What zoom level results from <code class="docutils literal notranslate"><span class="pre">Ctrl+wheel</span></code> (delegated to the parent <code class="docutils literal notranslate"><span class="pre">RasterPane</span></code>’s zoom-in and zoom-out)</p></li>
 <li><p>Image content</p></li>
 <li><p>Signal emission</p></li>
 </ul>
@@ -1120,6 +1120,7 @@ Each <code class="docutils literal notranslate"><span class="pre">TiledRasterVie
 </div>
 </li>
 <li><p>Drawing overlays on top of the raster image: viewport-highlight boxes, pixel crosshairs, ROI polygons</p></li>
+<li><p>Whether those overlays come from linked datasets (<code class="docutils literal notranslate"><span class="pre">_views_linked()</span></code>): when it returns True, viewport highlights and the pixel highlight of a linked dataset are mapped into each view’s dataset (<code class="docutils literal notranslate"><span class="pre">_get_compatible_highlights</span></code>, <code class="docutils literal notranslate"><span class="pre">_draw_pixel_highlight</span></code>) and <code class="docutils literal notranslate"><span class="pre">set_pixel_highlight</span></code> recenters views on the mapped point. <code class="docutils literal notranslate"><span class="pre">MainViewWidget</span></code> returns its link button state; <code class="docutils literal notranslate"><span class="pre">ContextPane</span></code> and <code class="docutils literal notranslate"><span class="pre">ZoomPane</span></code> return the main view’s</p></li>
 <li><p>ROI creation, editing, deletion, and export operations</p></li>
 <li><p>Toolbar setup (zoom combo box, band chooser, stretch builder, selection tools)</p></li>
 </ul>
@@ -1139,7 +1140,7 @@ Each <code class="docutils literal notranslate"><span class="pre">TiledRasterVie
 <ul class="simple">
 <li><p>Automatically fitting the image to the widget size (<code class="docutils literal notranslate"><span class="pre">_act_fit_to_window</span></code> toggle)</p></li>
 <li><p>Dataset lock mode: either “use clicked dataset” (follows what was last clicked in any pane) or locked to a specific dataset ID (<code class="docutils literal notranslate"><span class="pre">_ds_id</span></code>)</p></li>
-<li><p>Rendering viewport-highlight boxes for the main view and/or zoom pane</p></li>
+<li><p>Rendering viewport-highlight boxes for the main view and/or zoom pane; with the main view linked, the box of every main view tile whose dataset links to the one shown, mapped onto it</p></li>
 </ul>
 <p><strong>Does not control:</strong></p>
 <ul class="simple">
@@ -1157,6 +1158,7 @@ Each <code class="docutils literal notranslate"><span class="pre">TiledRasterVie
 <ul class="simple">
 <li><p>Magnification range: 1–16× (integer steps only, unlike the main view’s ×1.25 multiplier)</p></li>
 <li><p>Zoom increment behavior: <code class="docutils literal notranslate"><span class="pre">_zoom_in_scale</span></code> adds 1, <code class="docutils literal notranslate"><span class="pre">_zoom_out_scale</span></code> subtracts 1</p></li>
+<li><p>With the main view linked, keeping its dataset when a pixel of a linked dataset is selected, and centering and marking that pixel mapped into its own dataset</p></li>
 </ul>
 <p><strong>Does not control:</strong></p>
 <ul class="simple">
@@ -1173,7 +1175,8 @@ Each <code class="docutils literal notranslate"><span class="pre">TiledRasterVie
 <ul class="simple">
 <li><p>View layout grid (<code class="docutils literal notranslate"><span class="pre">_init_rasterviews</span></code>, <code class="docutils literal notranslate"><span class="pre">_on_split_views</span></code>)</p></li>
 <li><p>Linked-scrolling mode: <code class="docutils literal notranslate"><span class="pre">NO_LINK</span></code>, <code class="docutils literal notranslate"><span class="pre">PIXEL</span></code> (same-dimension sync when either dataset is not georeferenced), or <code class="docutils literal notranslate"><span class="pre">SPATIAL</span></code> (geographic coordinate transform when both are), per <code class="docutils literal notranslate"><span class="pre">RasterDataSet.determine_link_state</span></code></p></li>
-<li><p>Zoom range: 0.25×–16× in ×1.25 increments</p></li>
+<li><p>Per-view zoom: the zoom controls act on the active view (<code class="docutils literal notranslate"><span class="pre">get_active_rasterview</span></code>), the view with data last pressed or Ctrl+wheeled; its range is 0.25×–16× in ×1.25 increments</p></li>
+<li><p>Linked zoom (<code class="docutils literal notranslate"><span class="pre">set_scale</span></code>): <code class="docutils literal notranslate"><span class="pre">PIXEL</span></code>-linked views share the active view’s scale, and <code class="docutils literal notranslate"><span class="pre">SPATIAL</span></code>-linked views take the scale that shows the same ground area (<code class="docutils literal notranslate"><span class="pre">linked_scale_ratio</span></code>), which may exceed 16×</p></li>
 <li><p>Synchronizing scroll positions across views when linked (<code class="docutils literal notranslate"><span class="pre">_sync_scroll_state</span></code>)</p></li>
 <li><p>ROI/selection tools (rectangle, polygon, multi-pixel)</p></li>
 </ul>
@@ -1271,7 +1274,7 @@ Each <code class="docutils literal notranslate"><span class="pre">TiledRasterVie
 <h3>Interaction flows in plain language<a class="headerlink" href="#interaction-flows-in-plain-language" title="Link to this heading">#</a></h3>
 <p><strong>Main view scrolled</strong> — <code class="docutils literal notranslate"><span class="pre">viewport_change</span></code> → <code class="docutils literal notranslate"><span class="pre">App._on_mainview_viewport_change</span></code> → <code class="docutils literal notranslate"><span class="pre">ContextPane.set_viewport_highlight()</span></code> updates the colored box in the context pane showing where the main view is looking.</p>
 <p><strong>Zoom pane scrolled</strong> — <code class="docutils literal notranslate"><span class="pre">viewport_change</span></code> → <code class="docutils literal notranslate"><span class="pre">App._on_zoom_viewport_change</span></code> → <code class="docutils literal notranslate"><span class="pre">MainViewWidget.set_viewport_highlight()</span></code> updates the small box drawn on the main view showing where the zoom pane is looking.</p>
-<p><strong>User clicks a pixel in the main view</strong> — <code class="docutils literal notranslate"><span class="pre">click_pixel</span></code> → <code class="docutils literal notranslate"><span class="pre">App._on_mainview_raster_pixel_select</span></code> → centers and highlights the pixel in the zoom pane, updates the context pane dataset, and pushes the pixel spectrum to the spectrum plot.</p>
+<p><strong>User clicks a pixel in the main view</strong> — <code class="docutils literal notranslate"><span class="pre">click_pixel</span></code> → <code class="docutils literal notranslate"><span class="pre">App._on_mainview_raster_pixel_select</span></code> → centers and highlights the pixel in the zoom pane, updates the context pane dataset, and pushes the pixel spectrum to the spectrum plot. With linked views the zoom pane keeps its dataset and centers the pixel mapped into it, or shows the clicked dataset when its own cannot link to it.</p>
 <p><strong>User clicks a pixel in the context pane</strong> — <code class="docutils literal notranslate"><span class="pre">click_pixel</span></code> → <code class="docutils literal notranslate"><span class="pre">App._on_context_raster_pixel_select</span></code> → <code class="docutils literal notranslate"><span class="pre">MainViewWidget.make_point_visible()</span></code> scrolls the main view so the clicked location is visible.</p>
 <p><strong>User clicks a pixel in the zoom pane</strong> — <code class="docutils literal notranslate"><span class="pre">click_pixel</span></code> → <code class="docutils literal notranslate"><span class="pre">App._on_zoom_raster_pixel_select</span></code> → highlights the pixel in the main view (respecting linked-scrolling mode) and pushes the spectrum.</p>
 <p><strong>Band or colormap changes in any pane</strong> — <code class="docutils literal notranslate"><span class="pre">display_bands_change(global=True)</span></code> → <code class="docutils literal notranslate"><span class="pre">App._on_display_bands_change</span></code> → propagates the change to all three panes so they stay in sync.</p>

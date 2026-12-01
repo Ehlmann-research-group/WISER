@@ -619,6 +619,11 @@ marks the area shown in the main window. <em>(Tip: you can change the color of t
 viewport highlight in the WISER configuration dialog.)</em> Clicking or scrolling in
 any display pane updates the others. Clicking in the main window or the Zoom
 pane plots that pixel’s spectrum in the Spectrum Plot.</p>
+<p>With linked views, the Context pane outlines the area shown in every
+main-window panel, mapped onto the dataset it shows, and the Zoom pane keeps its
+dataset: clicking a pixel in any main-window panel centers the Zoom pane on the
+same ground location. If the Zoom pane’s dataset cannot be linked to the clicked
+one, the Zoom pane switches to the clicked dataset.</p>
 </section>
 <hr class="docutils" />
 <section id="toolbars">
@@ -652,7 +657,7 @@ these; the context and zoom panes carry the subset that applies to them.</p>
 <td><p>Ties panning and zooming across panels. Displayed datasets must overlap on the ground, or have the same width and height if not georeferenced</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>Zoom in</strong>, <strong>Zoom out</strong>, <strong>Zoom to fit</strong>, <strong>Zoom to actual size</strong></p></td>
-<td><p>Navigation. The percentage box takes a value directly</p></td>
+<td><p>Navigation. The percentage box takes a value directly. With split panels, zoom acts on the active panel, outlined in the highlight colour: the last one clicked or zoomed with Ctrl+scroll. With linked views, panels of datasets with different pixel sizes show the same ground, so a linked panel can pass the usual maximum zoom</p></td>
 </tr>
 <tr class="row-even"><td><p><strong>Add new Region of Interest</strong> and <strong>Add selection to current ROI</strong></p></td>
 <td><p>See <a class="reference internal" href="regions-of-interest.html"><span class="doc">Regions of Interest</span></a></p></td>
