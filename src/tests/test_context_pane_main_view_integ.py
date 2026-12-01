@@ -729,7 +729,7 @@ class TestContextPaneClickRecenter(unittest.TestCase):
 
     # The default window size comes from widget size hints, so it varies with
     # the platform's fonts.  A fixed size keeps the tile viewports comparable
-    # across platforms; _zoom_in_until_partial removes the remaining dependence.
+    # across platforms; zoom_main_view_tiles_until_partial removes the remaining dependence.
     WINDOW_SIZE = (640, 480)
 
     def setUp(self):
@@ -740,27 +740,6 @@ class TestContextPaneClickRecenter(unittest.TestCase):
     def tearDown(self):
         self.test_model.close_app()
         del self.test_model
-
-    def _zoom_in_until_partial(self):
-        """
-        Zoom the main view in until every tile shows at most a third of its
-        dataset's width and height.  Zooming keeps the view centred, so a point
-        outside the dataset's middle third then starts outside the visible
-        region on any viewport size.
-        """
-        tm = self.test_model
-        for _ in range(12):
-            regions = [
-                (rv.get_visible_region(), rv.get_raster_data())
-                for rv in tm.main_view.get_all_rasterviews()
-                if rv.get_raster_data() is not None
-            ]
-            if all(
-                3 * r.width() <= ds.get_width() and 3 * r.height() <= ds.get_height() for r, ds in regions
-            ):
-                return
-            tm.click_main_view_zoom_in()
-        self.fail("main view could not be zoomed in to a partial view")
 
     def _show(self, left_path, right_path, context_path=None):
         """
@@ -775,7 +754,7 @@ class TestContextPaneClickRecenter(unittest.TestCase):
             datasets[path] = tm.load_dataset(path)
         tm.set_main_view_rv((0, 0), datasets[left_path].get_id())
         tm.set_main_view_rv((0, 1), datasets[right_path].get_id())
-        self._zoom_in_until_partial()
+        tm.zoom_main_view_tiles_until_partial()
         tm.set_context_pane_dataset_chooser_id(datasets[context_path or left_path].get_id())
         return datasets
 
@@ -889,7 +868,7 @@ class TestContextPaneClickRecenter(unittest.TestCase):
     def test_single_view_recenters_on_click(self):
         tm = self.test_model
         dataset = tm.load_dataset(self.CALTECH)
-        self._zoom_in_until_partial()
+        tm.zoom_main_view_tiles_until_partial()
         tm.set_context_pane_dataset_chooser_id(dataset.get_id())
         self.assertFalse(self._contains((0, 0), self.CLICK))
 
