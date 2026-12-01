@@ -113,8 +113,14 @@ WISER binds the band whose center is nearest the wavelength among the bands
 within the tolerance, and shows that band, with its actual wavelength, in the
 (now read-only) band list, for example **Band 64: 857.45 nm**.
 
-If no band lies within the tolerance, or the dataset has no band wavelengths,
-nothing is bound: the reason appears in red under the row and in the result
+Bands flagged bad in the dataset's bad-band list are skipped: if the nearest
+band is bad, WISER binds the nearest good band within the tolerance instead.
+Near the water-absorption features around 1400 and 1900 nm that band can lie
+farther from the wavelength than the bad one, so check the band it reports.
+Binding by band number is unaffected and can still choose a bad band.
+
+If no band lies within the tolerance, every band within it is flagged bad, or
+the dataset has no band wavelengths, nothing is bound: the reason appears in red under the row and in the result
 line, and **OK** refuses to run. WISER never falls back to a more distant band.
 Widen the tolerance only if you accept the band it reports.
 
@@ -175,7 +181,8 @@ folder**.
    in turn.
 2. For a batch band variable, pick the band by **index** or by **wavelength**
    with a tolerance. Choose wavelength when the files come from different
-   sensors or have different band counts.
+   sensors or have different band counts. Wavelength binding skips each file's
+   bad bands, as described above.
 3. Set an **output folder** and a **result suffix**.
 4. Choose whether results are **loaded into WISER** as well as written to disk.
    For a large batch you usually do not want a hundred datasets open.

@@ -2123,32 +2123,42 @@ class RasterDataDynamicBand(RasterBand, Serializable):
     def resolve_band_index(self) -> int:
         """
         Returns the index of the selected band.  A band chosen by index returns
-        that index.  A band chosen by wavelength returns the band whose
-        wavelength is nearest ``wavelength_value`` among the bands within
-        ``epsilon`` of it; both values are in ``wavelength_units``, and the
-        comparison is made in nm.
+        that index, whether or not it is flagged bad.  A band chosen by
+        wavelength returns the band whose wavelength is nearest
+        ``wavelength_value`` among the bands within ``epsilon`` of it that the
+        dataset's bad-band list does not flag bad; both values are in
+        ``wavelength_units``, and the comparison is made in nm.
 
         Raises:
-            ValueError: if no band lies within ``epsilon`` of the wavelength, or
-                if some but not all bands of the dataset have a wavelength.
+            ValueError: if no band, or no band that is not flagged bad, lies
+                within ``epsilon`` of the wavelength, or if some but not all
+                bands of the dataset have a wavelength.
         """
         if self._band_index is not None:
             return self._band_index
 
         unit = self._wavelength_units
-        band = find_band_near_wavelength(
-            self._dataset.get_band_info(),
-            self._wavelength_value * unit,
-            self._epsilon * unit,
-        )
+        wavelength = self._wavelength_value * unit
+        tolerance = self._epsilon * unit
+        band_info = self._dataset.get_band_info()
+        bad_bands = self._dataset.get_bad_bands()
+        good = [i for i in range(len(band_info)) if bad_bands is None or bad_bands[i]]
+        nearest_any = find_band_near_wavelength(band_info, wavelength, tolerance)
+        band = find_band_near_wavelength([band_info[i] for i in good], wavelength, tolerance)
         if band is None:
+            if nearest_any is not None:
+                raise ValueError(
+                    f'No good band of dataset "{self._dataset.get_name()}" lies within '
+                    f"{self._epsilon:g} {unit.to_string()} of {self._wavelength_value:g} {unit.to_string()}; "
+                    "every band within that tolerance is flagged bad."
+                )
             span_nm = [convert_spectral(w, u.nm).value for w in self._dataset.get_wavelengths()]
             raise ValueError(
                 f'No band of dataset "{self._dataset.get_name()}" lies within '
                 f"{self._epsilon:g} {unit.to_string()} of {self._wavelength_value:g} {unit.to_string()}; "
                 f"its bands span {min(span_nm):.2f}-{max(span_nm):.2f} nm."
             )
-        return band
+        return good[band]
 
     def get_data(self, filter_data_ignore_value: bool = True) -> np.ndarray:
         self._band_index = self.resolve_band_index()

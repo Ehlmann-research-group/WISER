@@ -376,6 +376,27 @@ def test_wavelength_in_gap_between_bands_raises_not_nearest():
         band.resolve_band_index()
 
 
+def _dataset_with_bad_bands(bad_bands):
+    dataset = _make_dataset([850.0 * u.nm, 858.0 * u.nm, 866.0 * u.nm])
+    dataset.set_bad_bands(bad_bands)
+    return dataset
+
+
+def test_wavelength_binding_skips_nearest_bad_band():
+    # 858 nm is nearest 860 nm but flagged bad; 866 nm is the nearest good band.
+    assert _resolve(_dataset_with_bad_bands([1, 0, 1]), 860.0 * u.nm) == 2
+
+
+def test_wavelength_binding_raises_when_every_band_in_tolerance_is_bad():
+    dataset = _dataset_with_bad_bands([0, 0, 0])
+    with pytest.raises(ValueError, match=r"No good band .* within 10 nm of 860 nm"):
+        _resolve(dataset, 860.0 * u.nm)
+
+
+def test_index_binding_keeps_a_bad_band():
+    assert RasterDataDynamicBand(_dataset_with_bad_bands([1, 0, 1]), band_index=1).resolve_band_index() == 1
+
+
 def test_dynamic_band_without_wavelengths_raises_value_error():
     dataset = _load(NO_WAVELENGTHS_PATH)
     with pytest.raises(ValueError, match="has no band wavelengths"):
