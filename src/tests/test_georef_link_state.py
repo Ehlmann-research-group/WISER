@@ -6,6 +6,7 @@ over the same ground.  Pixel linking is only for pairs where at least one datase
 not georeferenced, and requires the same width and height.
 """
 
+import math
 import shutil
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from PySide6.QtGui import QPolygon
 
 from test_utils.test_model import WiserTestModel
 from wiser.gui import main_view
+from wiser.gui.rasterpane import RecenterMode
 from wiser.gui.rasterview import linked_scale_ratio, reference_point_to_target_point_rasterview
 from wiser.raster.dataset import GeographicLinkState, RasterDataSet, reference_pixel_to_target_pixel_ds
 from wiser.raster.dataset_impl import NetCDF_GDALRasterDataImpl
@@ -60,12 +62,18 @@ def _shifted_copy(tmp_path: Path, name: str, dx: int, dy: int) -> Path:
     return path
 
 
-def _coarse_copy(tmp_path: Path) -> Path:
-    """Copy of the EPSG:4087 fixture resampled to twice its pixel size on the same origin."""
+def _coarse_copy(tmp_path: Path, dx: int = 0, dy: int = 0) -> Path:
+    """
+    Copy of the EPSG:4087 fixture resampled to twice its pixel size, its origin
+    moved ``dx`` fixture pixels east and ``dy`` south of the fixture's.
+    """
     src = gdal.Open(str(_EPSG4087))
     gt = src.GetGeoTransform()
-    path = tmp_path / "coarse.tif"
+    path = tmp_path / f"coarse_{dx}_{dy}.tif"
     gdal.Translate(str(path), src, xRes=2 * gt[1], yRes=-2 * gt[5])
+    coarse = gdal.Open(str(path), gdal.GA_Update)
+    coarse.SetGeoTransform((gt[0] + dx * gt[1], 2 * gt[1], 0.0, gt[3] + dy * gt[5], 0.0, 2 * gt[5]))
+    coarse = None
     return path
 
 
@@ -130,10 +138,10 @@ def test_same_size_different_crs_links_spatially(tmp_path):
 
     _assert_link(a, b, GeographicLinkState.SPATIAL)
     pixel = (60, 70)
-    x, y = a.to_geographic_coords(pixel)
+    x, y = a.to_geographic_coords((pixel[0] + 0.5, pixel[1] + 0.5))
     x, y, _ = osr.CoordinateTransformation(a.get_spatial_ref(), b.get_spatial_ref()).TransformPoint(x, y)
     expected = gdal.ApplyGeoTransform(gdal.InvGeoTransform(b.get_geo_transform()), x, y)
-    assert reference_pixel_to_target_pixel_ds(pixel, a, b) == tuple(int(v + 0.5) for v in expected)
+    assert reference_pixel_to_target_pixel_ds(pixel, a, b) == tuple(math.floor(v) for v in expected)
 
 
 @pytest.mark.parametrize("pixel", [(0, 0), (167, 138), (84, 69), (13, 101)])
@@ -191,6 +199,25 @@ def test_same_size_georeferenced_and_not_links_by_pixel(not_georeferenced):
 
     _assert_link(georeferenced, other, GeographicLinkState.PIXEL)
     assert reference_pixel_to_target_pixel_ds((7, 11), georeferenced, other) == (7, 11)
+
+
+@pytest.mark.parametrize(
+    "pixel, expected",
+    [((85, 71), (42, 35)), ((84, 70), (42, 35)), ((0, 0), (0, 0)), ((1, 1), (0, 0)), ((167, 138), (83, 69))],
+)
+def test_spatial_link_maps_to_the_coarser_pixel_containing_the_pixel_centre(tmp_path, pixel, expected):
+    a = _load(_shifted_copy(tmp_path, "a.tif", 0, 0))
+    b = _load(_coarse_copy(tmp_path))
+
+    assert reference_pixel_to_target_pixel_ds(pixel, a, b) == expected
+
+
+@pytest.mark.parametrize("pixel, expected", [((0, 0), (-1, -1)), ((4, 0), (1, -1)), ((0, 4), (-1, 1))])
+def test_spatial_link_maps_a_centre_just_outside_the_top_left_edge_outside(tmp_path, pixel, expected):
+    a = _load(_shifted_copy(tmp_path, "a.tif", 0, 0))
+    b = _load(_coarse_copy(tmp_path, dx=1, dy=1))
+
+    assert reference_pixel_to_target_pixel_ds(pixel, a, b) == expected
 
 
 def test_different_size_ungeoreferenced_pair_does_not_link():
@@ -733,18 +760,21 @@ def _show_zoom_pane_on(model, dataset):
 
 
 @pytest.mark.integration
-def test_linked_zoom_pane_centres_a_pixel_selected_in_another_dataset(model, monkeypatch, tmp_path):
+@pytest.mark.parametrize("click, centre", [((84, 70), (42.25, 35.25)), ((85, 71), (42.75, 35.75))])
+def test_linked_zoom_pane_centres_a_pixel_selected_in_another_dataset(
+    model, monkeypatch, tmp_path, click, centre
+):
     a, b = _fine_and_coarse(model, tmp_path)
     _grid_at_8x(model, [b, a])
     _show_zoom_pane_on(model, b)
     assert model.click_link_button()
 
-    model.click_raster_coord_main_view_rv((0, 1), (84, 70))
+    model.click_raster_coord_main_view_rv((0, 1), click)
 
     zoom_rv = model.get_zoom_pane_rasterview()
     assert model.get_zoom_pane_dataset() is b
-    # The centre of A(84, 70) is (42.25, 35.25) in B.
-    assert _scrolled_center(zoom_rv) == pytest.approx((42.25, 35.25), abs=0.5 / zoom_rv.get_scale() + 1e-9)
+    # ``centre`` is the centre of the clicked A pixel in B; B(42, 35) contains it.
+    assert _scrolled_center(zoom_rv) == pytest.approx(centre, abs=0.5 / zoom_rv.get_scale() + 1e-9)
     drawn = []
     monkeypatch.setattr(
         model.zoom_pane,
@@ -753,6 +783,77 @@ def test_linked_zoom_pane_centres_a_pixel_selected_in_another_dataset(model, mon
     )
     model.zoom_pane._draw_pixel_highlight(zoom_rv, zoom_rv._image_widget, None)
     assert drawn == [(42, 35)]
+
+
+@pytest.mark.integration
+def test_linked_click_marks_the_coarser_pixel_containing_its_centre(model, monkeypatch, tmp_path):
+    a, b = _fine_and_coarse(model, tmp_path)
+    _grid_at_8x(model, [b, a])
+    assert model.click_link_button()
+
+    model.click_raster_coord_main_view_rv((0, 1), (85, 71))
+
+    assert _crosshairs(model, monkeypatch, 2) == [(42, 35), (85, 71)]
+
+
+@pytest.mark.integration
+def test_linked_click_reads_the_coarser_spectrum_at_the_pixel_containing_its_centre(model, tmp_path):
+    a, b = _fine_and_coarse(model, tmp_path)
+    _grid_at_8x(model, [b, a])
+    assert model.click_link_button()
+    model.set_spectrum_plot_dataset(b.get_id())
+
+    model.click_raster_coord_main_view_rv((0, 1), (85, 71))
+
+    spectrum = model.app_state.get_active_spectrum()
+    assert spectrum.get_dataset() is b
+    assert tuple(spectrum.get_point()) == (42, 35)
+    np.testing.assert_array_equal(spectrum.get_spectrum(), b.get_all_bands_at(42, 35))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("click", [(0, 0), (4, 0), (0, 4)])
+def test_linked_click_whose_centre_is_just_outside_the_top_left_edge_reads_no_spectrum(
+    model, tmp_path, click
+):
+    a = model.load_dataset(str(_shifted_copy(tmp_path, "a.tif", 0, 0)))
+    b = model.load_dataset(str(_coarse_copy(tmp_path, dx=1, dy=1)))
+    _grid_at_8x(model, [a, b])
+    assert model.click_link_button()
+    model.set_spectrum_plot_dataset(b.get_id())
+
+    model.click_raster_coord_main_view_rv((0, 0), click)
+
+    assert model.app_state.get_active_spectrum() is None
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("visible_corner, recentres", [("bottom_right", False), ("top_left", True)])
+def test_linked_selection_recentres_only_when_the_marked_pixel_is_not_visible(
+    model, tmp_path, visible_corner, recentres
+):
+    a, b = _fine_and_coarse(model, tmp_path)
+    _grid_at_8x(model, [b, b])
+    assert model.click_link_button()
+    model.select_main_view_zoom_option(16)
+    rv = model.get_main_view_rv((0, 0))
+    # B(42, 35) is the pixel marked for A(85, 71); B(43, 36) holds A(85, 71)'s upper-left corner.
+    # Scroll B so the visible region ends just after B(42, 35), or starts at B(43, 36).
+    width, height = rv.get_visible_region().width(), rv.get_visible_region().height()
+    left, top = (43 - width, 36 - height) if visible_corner == "bottom_right" else (43, 36)
+    rv._scroll_area.horizontalScrollBar().setValue(left * 16)
+    rv._scroll_area.verticalScrollBar().setValue(top * 16)
+    visible = rv.get_visible_region()
+    assert visible.topLeft() == QPoint(left, top)
+    assert visible.contains(QPoint(42, 35)) != recentres
+    before = rv.get_scrollbar_state()
+
+    model.main_view.set_pixel_highlight(
+        SinglePixelSelection(QPoint(85, 71), a), recenter=RecenterMode.IF_NOT_VISIBLE
+    )
+
+    assert (rv.get_scrollbar_state() != before) == recentres
+    assert rv.get_visible_region().contains(QPoint(42, 35))
 
 
 @pytest.mark.integration

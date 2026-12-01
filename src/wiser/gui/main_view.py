@@ -311,6 +311,20 @@ class MainViewWidget(RasterPane):
         self._set_dataset_tools_button_state()
 
     def _on_import_regions_of_interest(self, rasterview):
+        """
+        Imports ROIs from a GeoJSON file onto the dataset ``rasterview`` shows.
+        No ROI is created, and the user is told why, when the raster-view
+        shows no dataset or the file cannot be mapped onto the dataset.
+        """
+        dataset = rasterview.get_raster_data()
+        if dataset is None:
+            QMessageBox.warning(
+                self,
+                self.tr("Cannot Import ROIs"),
+                self.tr("Show a dataset in the main view to import ROIs onto it."),
+            )
+            return
+
         selected = QFileDialog.getOpenFileName(
             self,
             self.tr("Import Regions of Interest"),
@@ -319,13 +333,22 @@ class MainViewWidget(RasterPane):
         )
 
         if selected[0]:
-            rois = roi_export.import_geojson_file_to_rois(selected[0])
+            try:
+                rois = roi_export.import_geojson_file_to_rois(selected[0], dataset)
+            except ValueError as e:
+                QMessageBox.warning(self, self.tr("Cannot Import ROIs"), str(e))
+                return
             for roi in rois:
                 self._app_state.add_roi(roi, make_name_unique=True)
 
             self.roi_selection_changed.emit(None, None)
 
     def _on_export_regions_of_interest(self, rasterview):
+        dataset = rasterview.get_raster_data()
+        non_earth_crs = self._roi_export_non_earth_crs(dataset)
+        if non_earth_crs is None:
+            return
+
         selected = QFileDialog.getSaveFileName(
             self,
             self.tr("Export All Regions of Interest"),
@@ -337,7 +360,9 @@ class MainViewWidget(RasterPane):
             all_rois = self._app_state.get_rois()
             # TODO(donnie):  Find all ROIs compatible with the rasterview's
             #     current data-set.
-            roi_export.export_roi_list_to_geojson_file(all_rois, selected[0])
+            roi_export.export_roi_list_to_geojson_file(
+                all_rois, dataset, selected[0], non_earth_crs=non_earth_crs
+            )
 
     def _on_export_image_visible_area(self, rasterview):
         visible = rasterview.get_visible_region()
