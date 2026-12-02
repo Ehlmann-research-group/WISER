@@ -236,13 +236,46 @@ _SELECTIONS = {
     "multi": lambda: MultiPixelSelection([QPoint(1, 1), QPoint(2, 1), QPoint(7, 9)]),
     "rect": lambda: RectangleSelection(QPoint(10, 20), QPoint(12, 23)),
     "polygon": lambda: PolygonSelection([QPoint(30, 30), QPoint(38, 31), QPoint(34, 37)]),
+    # On a north-up dataset "polygon" runs clockwise in longitude and latitude,
+    # and the same triangle with its vertices the other way round runs
+    # counter-clockwise.
+    "polygon_reversed": lambda: PolygonSelection([QPoint(30, 30), QPoint(34, 37), QPoint(38, 31)]),
 }
 
 
 def _shape(sel):
-    """A selection's type, pixels and, for a polygon, its vertices."""
-    vertices = [p.toTuple() for p in sel.get_points()] if isinstance(sel, PolygonSelection) else None
+    """
+    A selection's type, pixels and, for a polygon, its vertices from the first
+    one, in whichever direction sorts first: export writes a ring
+    counter-clockwise in longitude and latitude, which can reverse the order
+    after the first vertex.
+    """
+    vertices = None
+    if isinstance(sel, PolygonSelection):
+        points = [p.toTuple() for p in sel.get_points()]
+        vertices = min(points, points[:1] + points[:0:-1])
     return (sel.get_type(), frozenset(sel.get_all_pixels()), vertices)
+
+
+def _exterior_rings(path):
+    """Every polygon's exterior ring in the GeoJSON file at ``path``."""
+    with open(path) as f:
+        data = json.load(f)
+
+    def rings(geometry):
+        if geometry["type"] == "Polygon":
+            return [geometry["coordinates"][0]]
+        if geometry["type"] == "MultiPolygon":
+            return [polygon[0] for polygon in geometry["coordinates"]]
+        assert geometry["type"] == "GeometryCollection"
+        return [ring for child in geometry["geometries"] for ring in rings(child)]
+
+    return [ring for feature in data["features"] for ring in rings(feature["geometry"])]
+
+
+def _signed_area(ring):
+    """Shoelace area of a closed ring: positive when it runs counter-clockwise."""
+    return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(ring, ring[1:])) / 2
 
 
 def _round_trip(tmp_path, dataset, roi, **kwargs):
@@ -264,6 +297,23 @@ def test_export_then_import_gives_back_the_selection(tmp_path, kind):
     imported = _round_trip(tmp_path, _load(_EPSG4087), roi)
 
     assert [_shape(s) for s in imported.get_selections()] == [_shape(s) for s in roi.get_selections()]
+
+
+@pytest.mark.parametrize("kind", _SELECTIONS)
+def test_export_writes_exterior_rings_counter_clockwise_from_the_first_corner(tmp_path, kind):
+    sel = _SELECTIONS[kind]()
+    path = tmp_path / "rois.geojson"
+
+    roi_export.export_roi_list_to_geojson_file([_roi(sel)], _load(_EPSG4087), str(path))
+
+    rings = _exterior_rings(path)
+    assert rings and all(_signed_area(ring) > 0 for ring in rings)
+    if isinstance(sel, PolygonSelection):
+        (ring,) = rings
+        first = sel.get_points()[0]
+        assert {(round(lon, 6), round(lat, 6)) for lon, lat in ring[:1]} == _corners(
+            _EPSG4087, [(first.x(), first.y())]
+        )
 
 
 def test_export_then_import_gives_back_every_selection_of_an_roi(tmp_path):

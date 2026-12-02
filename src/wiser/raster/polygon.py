@@ -85,7 +85,8 @@ def make_polygon_geometry(points: List[Tuple[int, int]]) -> ogr.Geometry:
     type ogr.wkbPolygon to represent the polygon.
 
     The winding order of the points does not matter; OGR will still figure out
-    what is "inside" and "outside" properly.
+    what is "inside" and "outside" properly.  The ring is closed back to the
+    first point, so the edge from the last point to the first is part of it.
     """
     if len(points) < 3:
         raise ValueError("must specify at least 3 points")
@@ -94,6 +95,7 @@ def make_polygon_geometry(points: List[Tuple[int, int]]) -> ogr.Geometry:
     ring = ogr.Geometry(ogr.wkbLinearRing)
     for p in points:
         ring.AddPoint(p[0], p[1])
+    ring.CloseRings()
 
     # Create polygon
     poly = ogr.Geometry(ogr.wkbPolygon)

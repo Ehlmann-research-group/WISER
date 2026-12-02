@@ -150,11 +150,24 @@ def _geo_to_raster(
 
 
 def _polygon(corners: List[Tuple[float, float]], to_lon_lat) -> ogr.Geometry:
-    """A polygon through the raster points ``corners``, in longitude and latitude."""
-    ring = ogr.Geometry(ogr.wkbLinearRing)
-    for x, y in corners:
-        ring.AddPoint_2D(*to_lon_lat(x, y))
-    ring.CloseRings()
+    """
+    A polygon through the raster points ``corners``, in longitude and latitude.
+    Its ring starts at the first corner and runs counter-clockwise in longitude
+    and latitude (the RFC 7946 right-hand rule for an exterior ring): corners
+    that run clockwise are written in reverse order after the first.
+    """
+
+    def closed_ring(points):
+        ring = ogr.Geometry(ogr.wkbLinearRing)
+        for lon, lat in points:
+            ring.AddPoint_2D(lon, lat)
+        ring.CloseRings()
+        return ring
+
+    lon_lat = [to_lon_lat(x, y) for x, y in corners]
+    ring = closed_ring(lon_lat)
+    if ring.IsClockwise():
+        ring = closed_ring(lon_lat[:1] + lon_lat[:0:-1])
 
     poly = ogr.Geometry(ogr.wkbPolygon)
     poly.AddGeometry(ring)
@@ -190,9 +203,10 @@ def export_roi_list_to_geojson_file(
     maps to a geometry.
 
     For a dataset with an Earth CRS the file is RFC 7946: WGS84 longitude and
-    latitude, with no ``crs`` member.  Rings keep the order of the selection's
-    corners or vertices, and an ROI of several selections is one geometry
-    collection, so an import gives back the same selections.  A dataset whose CRS has no
+    latitude, with no ``crs`` member.  Each ring starts at the selection's
+    first corner or vertex and runs counter-clockwise in longitude and
+    latitude, and an ROI of several selections is one geometry collection, so
+    an import gives back the same selections.  A dataset whose CRS has no
     transformation to WGS84 (another body, such as Mars) is exported only with
     ``non_earth_crs=True``: longitude and latitude in the geographic CRS its
     CRS is based on, named by a GeoJSON 2008 ``crs`` member.
