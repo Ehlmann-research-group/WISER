@@ -569,6 +569,19 @@ def test_linked_scale_ratio_follows_pixel_size(model, tmp_path):
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("size", [(640, 480), (620, 470)])
+def test_linked_scale_ratio_is_exactly_one_for_the_same_georeferenced_dataset(model, tmp_path, size):
+    model.main_window.resize(*size)
+    a = model.load_dataset(str(_shifted_copy(tmp_path, "a.tif", 0, 0)))
+    _grid_at_8x(model, [a, a])
+    assert model.click_link_button()
+    model.select_main_view_zoom_option(16)
+
+    assert linked_scale_ratio(model.get_main_view_rv((0, 1)), model.get_main_view_rv((0, 0))) == 1.0
+    assert model.get_main_view_rv((0, 0)).get_scale() == 16
+
+
+@pytest.mark.integration
 def test_linked_scale_ratio_is_one_for_a_pixel_link(model):
     a = model.load_dataset(str(_EPSG4087))
     b = model.load_dataset(np.zeros((1, a.get_height(), a.get_width()), dtype=np.float32))
