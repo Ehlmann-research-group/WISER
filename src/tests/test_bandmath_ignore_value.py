@@ -537,6 +537,23 @@ class TestChunkedBandmathAcrossChunks(unittest.TestCase):
                 _, _, values = self._evaluate(expr, ds)
                 np.testing.assert_allclose(values, expected, rtol=1e-6)
 
+    def test_number_left_of_a_masked_cube_keeps_the_mask(self):
+        bands = [[[-9999.0, 0.5], [1.0, 2.0]], [[4.0, 0.5], [0.25, -9999.0]]]
+        cube = np.array(bands, dtype=np.float32)
+        masked = cube == -9999.0
+        ds = self._cube(bands, -9999.0)
+        for expr, expected in [
+            ("0.5 < d", 0.5 < cube),
+            ("2 / d", 2 / cube),
+            ("2 ** d", 2.0**cube),
+        ]:
+            with self.subTest(expr=expr):
+                ignore, nodata, values = self._evaluate(expr, ds)
+                self.assertIsNotNone(ignore)
+                self.assertEqual(nodata, [ignore] * 2)
+                np.testing.assert_array_equal(values[masked], ignore)
+                np.testing.assert_allclose(values[~masked], expected[~masked], rtol=1e-6)
+
     def test_unmasked_result_declares_no_ignore_value(self):
         ds = self._cube([[[0.01, 0.9], [0.9, 0.9]], [[0.9, 0.01], [0.01, 0.01]]], -9999.0)
         ignore, nodata, values = self._evaluate("d > 0.05", ds)

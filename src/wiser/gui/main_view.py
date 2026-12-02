@@ -345,8 +345,8 @@ class MainViewWidget(RasterPane):
 
     def _on_export_regions_of_interest(self, rasterview):
         dataset = rasterview.get_raster_data()
-        non_earth_crs = self._roi_export_non_earth_crs(dataset)
-        if non_earth_crs is None:
+        proceed, non_earth_crs = self._roi_export_non_earth_crs(dataset)
+        if not proceed:
             return
 
         selected = QFileDialog.getSaveFileName(

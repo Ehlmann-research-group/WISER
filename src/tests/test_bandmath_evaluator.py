@@ -19,8 +19,7 @@ from wiser import bandmath
 from wiser.bandmath import VariableType
 from wiser.bandmath.analyzer import get_bandmath_expr_info
 from wiser.bandmath.builtins import OperatorDivide, OperatorPower
-from wiser.bandmath.types import BandMathValue
-from wiser.bandmath.types import BandMathExprInfo, BANDMATH_VALUE_TYPE
+from wiser.bandmath.types import BandMathExprInfo, BandMathValue, BANDMATH_VALUE_TYPE
 from wiser.raster.dataset import (
     RasterDataSet,
     RasterDataBand,
@@ -1929,6 +1928,29 @@ def test_number_left_of_a_non_commutative_operator(value_type, arr, operator, ex
 
     assert result.type == value_type
     np.testing.assert_allclose(result.value, expected_fn(2.0, arr))
+
+
+_CUBE = _LEFT_NUMBER_OPERANDS[0][1]
+
+
+@pytest.mark.parametrize(
+    "lhs_type, lhs, expected_lhs",
+    [
+        (VariableType.IMAGE_BAND, _CUBE[0], _CUBE[0]),
+        (VariableType.SPECTRUM, np.array([0.25, 4.0]), np.array([0.25, 4.0])[:, np.newaxis, np.newaxis]),
+    ],
+)
+@pytest.mark.parametrize(
+    "operator, expected_fn",
+    [(OperatorDivide(), lambda a, b: a / b), (OperatorPower(), lambda a, b: a**b)],
+)
+def test_lower_rank_operand_left_of_a_cube_keeps_its_side(lhs_type, lhs, expected_lhs, operator, expected_fn):
+    result = asyncio.run(
+        operator.apply([BandMathValue(lhs_type, lhs), BandMathValue(VariableType.IMAGE_CUBE, _CUBE)])
+    )
+
+    assert result.type == VariableType.IMAGE_CUBE
+    np.testing.assert_allclose(result.value, expected_fn(expected_lhs, _CUBE))
 
 
 if __name__ == "__main__":

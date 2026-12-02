@@ -1915,13 +1915,14 @@ class RasterPane(QWidget):
         spectrum = ROIAverageSpectrum(rasterview.get_raster_data(), roi)
         self._app_state.set_active_spectrum(spectrum)
 
-    def _roi_export_non_earth_crs(self, dataset: RasterDataSet) -> Optional[bool]:
+    def _roi_export_non_earth_crs(self, dataset: RasterDataSet) -> Tuple[bool, bool]:
         """
-        Returns the ``non_earth_crs`` argument for exporting ROIs drawn on
-        ``dataset`` to GeoJSON: False for an Earth CRS, True when its CRS has
-        no transformation to WGS84 and the user confirms the export.  Returns
-        None, exporting nothing, when ``dataset`` is not georeferenced (after
-        telling the user why) or the user cancels.
+        Returns ``(proceed, non_earth_crs)`` for exporting ROIs drawn on
+        ``dataset`` to GeoJSON.  ``proceed`` is False, and nothing is to be
+        exported, when ``dataset`` is not georeferenced (after telling the user
+        why) or the user cancels.  ``non_earth_crs`` is the argument for the
+        export: False for an Earth CRS, True when its CRS has no transformation
+        to WGS84 and the user confirms the export.
         """
         if not is_dataset_georeferenced(dataset):
             QMessageBox.warning(
@@ -1932,9 +1933,9 @@ class RasterPane(QWidget):
                     "which records longitude and latitude."
                 ).format(dataset.get_name()),
             )
-            return None
+            return (False, False)
         if roi_export.has_wgs84_transformation(dataset.get_spatial_ref()):
-            return False
+            return (True, False)
         result = QMessageBox.question(
             self,
             self.tr("Export ROIs in a Non-Earth CRS?"),
@@ -1944,12 +1945,12 @@ class RasterPane(QWidget):
                 "Export anyway?"
             ).format(dataset.get_spatial_ref().GetName(), dataset.get_name()),
         )
-        return True if result == QMessageBox.Yes else None
+        return (result == QMessageBox.Yes, True)
 
     def _on_export_region_of_interest(self, roi: RegionOfInterest, rasterview: RasterView) -> None:
         dataset = rasterview.get_raster_data()
-        non_earth_crs = self._roi_export_non_earth_crs(dataset)
-        if non_earth_crs is None:
+        proceed, non_earth_crs = self._roi_export_non_earth_crs(dataset)
+        if not proceed:
             return
 
         selected = QFileDialog.getSaveFileName(

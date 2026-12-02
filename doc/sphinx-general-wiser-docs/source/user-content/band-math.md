@@ -120,8 +120,9 @@ farther from the wavelength than the bad one, so check the band it reports.
 Binding by band number is unaffected and can still choose a bad band.
 
 If no band lies within the tolerance, every band within it is flagged bad, or
-the dataset has no band wavelengths, nothing is bound: the reason appears in red under the row and in the result
-line, and **OK** refuses to run. WISER never falls back to a more distant band.
+the dataset has no band wavelengths, nothing is bound: the reason appears in
+red under the row and in the result line, and **OK** refuses to run. WISER
+never falls back to a more distant band.
 Widen the tolerance only if you accept the band it reports.
 
 The 10 nm default is about one band spacing of common imaging spectrometers

@@ -356,9 +356,11 @@ def import_geojson_file_to_rois(filename, dataset: "RasterDataSet") -> List[Regi
     latitude (RFC 7946); a GeoJSON 2008 ``crs`` member names the file's CRS.
     See :func:`ogr_feature_to_roi` for how each geometry becomes a selection.
 
-    Raises ``ValueError``, before any ROI is made, if ``dataset`` is not
-    georeferenced or no transformation exists from the file's CRS to the
-    dataset's.
+    Raises ``ValueError`` if ``dataset`` is not georeferenced, if no
+    transformation exists from the file's CRS to the dataset's, or if no
+    coordinate in the file falls within the dataset's raster extent (as with a
+    file from an older WISER, which wrote raster coordinates with no ``crs``
+    member).  An ROI only partly on the dataset is imported.
     """
     logger.info(f"Opening dataset from file {filename}")
     source = gdal.OpenEx(
@@ -369,7 +371,14 @@ def import_geojson_file_to_rois(filename, dataset: "RasterDataSet") -> List[Regi
     # GeoJSON coordinates are longitude (or easting) first, whatever the CRS's axis order.
     srs = source.GetLayer(0).GetSpatialRef().Clone()
     srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
-    to_raster = _geo_to_raster(dataset, srs)
+    geo_to_raster = _geo_to_raster(dataset, srs)
+    width, height = dataset.get_width(), dataset.get_height()
+    on_dataset = []
+
+    def to_raster(x: float, y: float) -> Tuple[float, float]:
+        rx, ry = geo_to_raster(x, y)
+        on_dataset.append(0 <= rx <= width and 0 <= ry <= height)
+        return (rx, ry)
 
     rois = []
     while True:
@@ -382,6 +391,12 @@ def import_geojson_file_to_rois(filename, dataset: "RasterDataSet") -> List[Regi
         roi = ogr_feature_to_roi(feature, to_raster)
         rois.append(roi)
 
+    if not any(on_dataset):
+        raise ValueError(
+            f'None of the coordinates in "{filename}" fall within dataset "{dataset.get_name()}".  '
+            + "A GeoJSON file written by an older WISER version holds raster coordinates "
+            + "rather than longitude and latitude."
+        )
     return rois
 
 

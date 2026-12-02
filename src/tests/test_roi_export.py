@@ -324,6 +324,74 @@ def test_export_then_import_gives_back_every_selection_of_an_roi(tmp_path):
     assert [_shape(s) for s in imported.get_selections()] == [_shape(s) for s in roi.get_selections()]
 
 
+def _epsg4326_tif(tmp_path) -> Path:
+    """A 40 x 40 GeoTIFF in geographic EPSG:4326 near Sydney, 0.001 degree pixels, north up."""
+    path = tmp_path / "epsg4326.tif"
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(4326)
+    ds = gdal.GetDriverByName("GTiff").Create(str(path), 40, 40, 1, gdal.GDT_Float32)
+    ds.SetGeoTransform((151.2, 0.001, 0.0, -33.8, 0.0, -0.001))
+    ds.SetSpatialRef(srs)
+    ds = None
+    return path
+
+
+def test_geographic_dataset_exports_longitude_first_and_round_trips(tmp_path):
+    dataset = _load(_epsg4326_tif(tmp_path))
+    path = tmp_path / "rois.geojson"
+
+    roi_export.export_roi_list_to_geojson_file([_rect_roi()], dataset, str(path))
+
+    expected = {
+        (round(151.2 + 0.001 * x, 9), round(-33.8 - 0.001 * y, 9))
+        for x, y in [(10, 20), (12, 20), (12, 23), (10, 23)]
+    }
+    (ring,) = _exterior_rings(path)
+    assert {(round(lon, 9), round(lat, 9)) for lon, lat in ring} == expected
+
+    roi = _roi(*(make() for make in _SELECTIONS.values()))
+    imported = _round_trip(tmp_path, dataset, roi)
+    assert [_shape(s) for s in imported.get_selections()] == [_shape(s) for s in roi.get_selections()]
+
+
+def test_one_pixel_rectangle_comes_back_as_a_single_pixel(tmp_path):
+    imported = _round_trip(tmp_path, _load(_EPSG4087), _roi(RectangleSelection(QPoint(5, 6), QPoint(6, 7))))
+
+    assert [_shape(s) for s in imported.get_selections()] == [_shape(SinglePixelSelection(QPoint(5, 6)))]
+
+
+def test_one_pixel_multi_pixel_selection_comes_back_as_itself(tmp_path):
+    roi = _roi(MultiPixelSelection([QPoint(5, 6)]))
+
+    imported = _round_trip(tmp_path, _load(_EPSG4087), roi)
+
+    assert [_shape(s) for s in imported.get_selections()] == [_shape(s) for s in roi.get_selections()]
+
+
+def test_import_refuses_a_polygon_with_a_hole(tmp_path):
+    dataset = _load(_EPSG4087)
+    outer = _lon_lat(_EPSG4087, [(10, 10), (30, 10), (30, 30), (10, 30), (10, 10)])
+    hole = _lon_lat(_EPSG4087, [(15, 15), (15, 20), (20, 20), (20, 15), (15, 15)])
+    path = tmp_path / "hole.geojson"
+    with open(path, "w") as f:
+        json.dump(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {"name": "hole"},
+                        "geometry": {"type": "Polygon", "coordinates": [outer, hole]},
+                    }
+                ],
+            },
+            f,
+        )
+
+    with pytest.raises(ValueError, match="multiple sub-geometries"):
+        roi_export.import_geojson_file_to_rois(str(path), dataset)
+
+
 def test_import_refuses_a_dataset_without_georeferencing(tmp_path):
     path = tmp_path / "rois.geojson"
     roi_export.export_roi_list_to_geojson_file([_rect_roi()], _load(_EPSG4087), str(path))
@@ -331,6 +399,43 @@ def test_import_refuses_a_dataset_without_georeferencing(tmp_path):
 
     with pytest.raises(ValueError, match="not georeferenced"):
         roi_export.import_geojson_file_to_rois(str(path), dataset)
+
+
+def _old_wiser_pixel_file(path):
+    """A GeoJSON file as older WISER versions wrote it: raster coordinates and no ``crs`` member."""
+    data = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"name": "rect", "color": "red", "description": None},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[10, 20], [12, 20], [12, 23], [10, 23], [10, 20]]],
+                },
+            }
+        ],
+    }
+    with open(path, "w") as f:
+        json.dump(data, f)
+
+
+def test_import_refuses_a_file_with_no_coordinate_on_the_dataset(tmp_path):
+    path = tmp_path / "old.geojson"
+    _old_wiser_pixel_file(path)
+
+    with pytest.raises(ValueError, match="None of the coordinates"):
+        roi_export.import_geojson_file_to_rois(str(path), _load(_EPSG4087))
+
+
+def test_import_keeps_an_roi_partly_on_the_dataset(tmp_path):
+    dataset = _load(_EPSG4087)
+    width, height = dataset.get_width(), dataset.get_height()
+    roi = _roi(RectangleSelection(QPoint(width - 2, height - 3), QPoint(width + 5, height + 4)))
+
+    imported = _round_trip(tmp_path, dataset, roi)
+
+    assert [_shape(s) for s in imported.get_selections()] == [_shape(s) for s in roi.get_selections()]
 
 
 def test_import_refuses_a_file_whose_crs_cannot_be_transformed_to_the_dataset(tmp_path):
@@ -416,23 +521,37 @@ def test_gui_import_places_an_exported_roi_on_the_dataset(model, monkeypatch, tm
     assert [_shape(s) for s in roi.get_selections()] == [_shape(s) for s in _rect_roi().get_selections()]
 
 
-def _ungeoreferenced(model, tmp_path):
-    return model.load_dataset(np.zeros((1, 30, 20), dtype=np.float32))
-
-
 def _mars(model, tmp_path):
     return model.load_dataset(str(_mars_tif(tmp_path, "iau")))
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize("which", _IMPORTS)
+def test_gui_import_refuses_a_file_with_no_coordinate_on_the_dataset(model, monkeypatch, tmp_path, which):
+    dataset = model.load_dataset(str(_EPSG4087))
+    model.set_main_view_rv((0, 0), dataset.get_id())
+    path = tmp_path / "old.geojson"
+    _old_wiser_pixel_file(path)
+
+    warnings = _import_from_gui(model, monkeypatch, path, which)
+
+    assert len(warnings) == 1 and "None of the coordinates" in warnings[0][2]
+    assert list(model.app_state.get_rois()) == []
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("which", _IMPORTS)
 @pytest.mark.parametrize(
-    "target, reason", [(_ungeoreferenced, "not georeferenced"), (_mars, "No transformation")]
+    "target, reason", [("ungeoreferenced", "not georeferenced"), ("mars", "No transformation")]
 )
 def test_gui_import_refuses_and_creates_no_roi(model, monkeypatch, tmp_path, which, target, reason):
     path = tmp_path / "rois.geojson"
     roi_export.export_roi_list_to_geojson_file([_rect_roi()], _load(_EPSG4087), str(path))
-    model.set_main_view_rv((0, 0), target(model, tmp_path).get_id())
+    if target == "ungeoreferenced":
+        dataset = model.load_dataset(np.zeros((1, 30, 20), dtype=np.float32))
+    else:
+        dataset = _mars(model, tmp_path)
+    model.set_main_view_rv((0, 0), dataset.get_id())
 
     warnings = _import_from_gui(model, monkeypatch, path, which)
 

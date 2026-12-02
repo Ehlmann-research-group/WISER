@@ -152,7 +152,9 @@ GeoJSON export is the route for taking ROIs to GIS software or to a colleague
 not using WISER. WISER writes RFC 7946 GeoJSON: WGS84 longitude and latitude
 in degrees, mapped through the geotransform and coordinate system of the dataset
 in the view you right-clicked. Each pixel is exported as the square of its four
-corners, a rectangle by its outer corners, and a polygon by its vertices. An
+corners, a rectangle by its outer corners, and a polygon by its vertices. Each
+ring starts at the selection's first corner or vertex and runs
+counter-clockwise in longitude and latitude, as RFC 7946 asks. An
 image that is not georeferenced has no longitude or latitude, so WISER refuses
 the export and says why.
 
@@ -169,8 +171,12 @@ pixel corner, and a point selects the pixel it falls in, so a file WISER
 exported comes back as the same selections on the same image. A pixel square
 always comes back as a single-pixel selection, even if it was drawn as a
 one-pixel rectangle. WISER refuses the import, and creates no ROI, when the
-image is not georeferenced or the file's coordinate system cannot be
-transformed to the image's (for example a Mars file onto an Earth image).
+image is not georeferenced, when the file's coordinate system cannot be
+transformed to the image's (for example a Mars file onto an Earth image), or
+when none of the file's coordinates falls on the image. The last catches a
+GeoJSON file written by an older WISER version, which holds pixel coordinates
+rather than longitude and latitude. An ROI only partly on the image is
+imported.
 
 ---
 
