@@ -2132,7 +2132,7 @@ class RasterDataDynamicBand(RasterBand, Serializable):
         Raises:
             ValueError: if no band, or no band that is not flagged bad, lies
                 within ``epsilon`` of the wavelength, or if some but not all
-                bands not flagged bad have a wavelength.
+                bands of the dataset have a wavelength.
         """
         if self._band_index is not None:
             return self._band_index
@@ -2143,9 +2143,10 @@ class RasterDataDynamicBand(RasterBand, Serializable):
         band_info = self._dataset.get_band_info()
         bad_bands = self._dataset.get_bad_bands()
         good = [i for i in range(len(band_info)) if bad_bands is None or bad_bands[i]]
+        nearest_any = find_band_near_wavelength(band_info, wavelength, tolerance)
         band = find_band_near_wavelength([band_info[i] for i in good], wavelength, tolerance)
         if band is None:
-            if find_band_near_wavelength(band_info, wavelength, tolerance) is not None:
+            if nearest_any is not None:
                 raise ValueError(
                     f'No good band of dataset "{self._dataset.get_name()}" lies within '
                     f"{self._epsilon:g} {unit.to_string()} of {self._wavelength_value:g} {unit.to_string()}; "
