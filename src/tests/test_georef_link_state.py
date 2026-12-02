@@ -836,7 +836,9 @@ def test_linked_selection_recentres_only_when_the_marked_pixel_is_not_visible(
     _grid_at_8x(model, [b, b])
     assert model.click_link_button()
     model.select_main_view_zoom_option(16)
-    rv = model.get_main_view_rv((0, 0))
+    # The active tile holds the selected scale exactly; the other tile's linked scale is computed.
+    rv = model.get_main_view_rv((0, 1))
+    assert rv.get_scale() == 16
     # B(42, 35) is the pixel marked for A(85, 71); B(43, 36) holds A(85, 71)'s upper-left corner.
     # Scroll B so the visible region ends just after B(42, 35), or starts at B(43, 36).
     width, height = rv.get_visible_region().width(), rv.get_visible_region().height()
