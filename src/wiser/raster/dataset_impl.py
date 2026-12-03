@@ -3,11 +3,13 @@ import logging
 import os
 import pprint
 import re
+import threading
 import pdr
 
 # import cv2
 from pdr.loaders.datawrap import ReadArray
 
+from collections import OrderedDict
 from enum import Enum, IntEnum
 import math
 from typing import Any, Dict, List, Optional, Tuple, Union, TYPE_CHECKING
@@ -1497,6 +1499,10 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
     # Swath bytes one GLT read holds at a time; see _read_ortho.
     _ORTHO_READ_CHUNK_BYTES = 64 * 1024 * 1024
 
+    # Decoded bands kept per dataset by _read_band:  at least three RGB bands
+    # of float32 ortho grids up to about 3300 x 3300.
+    _BAND_CACHE_BYTES = 128 * 1024 * 1024
+
     @staticmethod
     def _parse_geotransform_string(key: str, gtr: str) -> Tuple[float, float, float, float, float, float]:
         """Parse the GDAL metadata value of the global geotransform attribute ``key``.
@@ -1801,6 +1807,9 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         self._scaling = self._read_scaling()
         self._validate_fill_separation()
         self._glt = self._read_glt()
+        self._band_cache: "OrderedDict[int, np.ndarray]" = OrderedDict()
+        self._band_cache_bytes = 0
+        self._band_cache_lock = threading.Lock()
 
     def _read_glt(self) -> Optional[Tuple[np.ndarray, np.ndarray]]:
         """Return the 0-based swath ``(rows, cols)`` each ortho pixel reads from.
@@ -2190,6 +2199,43 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
                 arr = super().get_image_data_subset(x, y, band, dx, dy, dband, filter_data_ignore_value)
         return self._unscale(arr)
 
+    def _read_band(self, band_index: int) -> np.ndarray:
+        """Return a copy of one band on the dataset's grid, in physical units, unmasked.
+
+        Decoding a band of a compressed netCDF variable costs seconds on a full
+        EMIT granule, and the display panes and the Stretch Builder each ask for
+        the same bands (#343), so decoded bands are kept, most recently used
+        last, up to :attr:`_BAND_CACHE_BYTES` in total.  A band larger than that
+        is returned but not kept.  Entries precede masking, so a data-ignore
+        change never makes one stale.  Every call returns a new array that the
+        caller may modify.
+
+        Raises
+        ------
+        RuntimeError
+            If GDAL has no band ``band_index``; nothing is kept for it.
+        """
+        with self._band_cache_lock:
+            arr = self._band_cache.get(band_index)
+            if arr is not None:
+                self._band_cache.move_to_end(band_index)
+                return arr.copy()
+
+            if self._glt is not None:
+                arr = self._read_ortho(0, 0, self.get_width(), self.get_height(), [band_index])
+            else:
+                with self._quiet_gdal_warnings():
+                    arr = super().get_band_data(band_index)
+            arr = self._unscale(arr)
+
+            if arr.nbytes <= self._BAND_CACHE_BYTES:
+                self._band_cache[band_index] = arr
+                self._band_cache_bytes += arr.nbytes
+                while self._band_cache_bytes > self._BAND_CACHE_BYTES:
+                    _, evicted = self._band_cache.popitem(last=False)
+                    self._band_cache_bytes -= evicted.nbytes
+            return arr.copy()
+
     def get_band_data(self, band_index, filter_data_ignore_value=True):
         """
         Returns a numpy 2D array of the specified band's data.  The first band
@@ -2198,20 +2244,10 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         The numpy array is configured such that the pixel (x, y) values are at
         element array[x][y].
 
-        If the data-set has a "data ignore value" and filter_data_ignore_value
-        is also set to True, the array will be filtered such that any element
-        with the "data ignore value" will be filtered to NaN.  Note that this
-        filtering will impact performance.
-
-        This uses a context manager to quiet netcdf specific gdal warnings that
-        are extraneous
+        The band is unmasked and comes from the decoded-band cache that
+        :meth:`_read_band` describes; ``filter_data_ignore_value`` is not used.
         """
-        if self._glt is not None:
-            arr = self._read_ortho(0, 0, self.get_width(), self.get_height(), [band_index])
-        else:
-            with self._quiet_gdal_warnings():
-                arr = super().get_band_data(band_index, filter_data_ignore_value)
-        return self._unscale(arr)
+        return self._read_band(band_index)
 
     def sample_band_data(self, band_index, sample_factor: int):
         """
@@ -2222,12 +2258,11 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         are extraneous
         """
         if self._glt is not None:
-            band = self._read_ortho(0, 0, self.get_width(), self.get_height(), [band_index])
+            band = self._read_band(band_index)
             height, width = band.shape
-            arr = band[::sample_factor, ::sample_factor][: height // sample_factor, : width // sample_factor]
-        else:
-            with self._quiet_gdal_warnings():
-                arr = super().sample_band_data(band_index, sample_factor)
+            return band[::sample_factor, ::sample_factor][: height // sample_factor, : width // sample_factor]
+        with self._quiet_gdal_warnings():
+            arr = super().sample_band_data(band_index, sample_factor)
         return self._unscale(arr)
 
     def get_all_bands_at(self, x, y):

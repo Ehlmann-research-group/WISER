@@ -157,6 +157,41 @@ stats be computed again. It is populated the first time a band is read, and
 read and write it under that key, which lets normalization reuse min/max
 without rescanning the array.
 
+### Decoded netCDF bands — below the dataset
+
+A netCDF variable is usually compressed, and in a full EMIT L2A granule one band
+read decompresses every chunk of its band group: about 600 MB and several
+seconds per band. The three panes and the Stretch Builder each read the display
+bands again, so before this cache, opening a granule, opening the Stretch Builder
+and applying a 2.5% stretch decoded each RGB band about ten times (#343).
+
+`NetCDF_GDALRasterDataImpl` (`src/wiser/raster/dataset_impl.py`) therefore keeps
+the bands it has decoded, in `_read_band`:
+
+- **What an entry is** — one band on the dataset's grid (the ortho grid when a
+  GLT applies), in physical units (`scale_factor` / `add_offset` applied), and
+  **not masked**. Masking happens above it in `RasterDataSet`, so a data-ignore
+  change never makes an entry stale.
+- **Who reads through it** — `get_band_data`, and `sample_band_data` when a GLT
+  applies. Multi-band, cube, subset and spectrum reads do not, so a cube read
+  cannot push it past its bound.
+- **Bound** — `_BAND_CACHE_BYTES`, 128 MiB per open netCDF dataset, evicting the
+  least recently used band first. A band larger than the cap is returned but not
+  kept.
+- **Copies** — every read returns a new array, so a caller that modifies its
+  band cannot change what the next caller gets.
+- **Threading** — a per-impl `threading.Lock` is held across the decode, so a
+  second request for the same band waits for the first and then hits.
+- **Lifetime** — it lives on the impl and is freed with it. It never enters
+  `DataCache`, so the #772 guard and the per-dataset eviction there do not apply.
+
+When #772 makes `DataCache` serve hits, the computation cache will answer repeat
+reads first and these entries become a second copy for netCDF datasets. Count
+128 MiB per open netCDF dataset in the memory budget of #784, and then either
+remove this cache or keep it as the decode cache and leave netCDF bands out of
+the computation cache. Either way, keep `test_netcdf_band_decode_gui.py`, which
+requires one decode per RGB band for open + Stretch Builder + 2.5% stretch.
+
 ---
 
 ## Threading
