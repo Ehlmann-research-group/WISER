@@ -70,12 +70,14 @@ class MainViewWidget(RasterPane):
         self._panel_display_overrides: Dict[Tuple[Tuple[int, int], int], Tuple[Tuple, Optional[str]]] = {}
         self._panel_stretch_overrides: Dict[Tuple[Tuple[int, int], int, int], Any] = {}
 
-        # The panel position and dataset ID the stretch builder was last shown
-        # for, and that panel's own stretches for the dataset at that time.
-        self._stretch_builder_panel: Optional[Tuple[Tuple[int, int], int]] = None
+        # The panel position, dataset ID and display bands the stretch builder
+        # was last shown for, and that panel's own stretches for the dataset at
+        # that time.
+        self._stretch_builder_panel: Optional[Tuple[Tuple[int, int], int, Tuple]] = None
         self._stretch_builder_saved_own: Dict[Tuple[Tuple[int, int], int, int], Any] = {}
         self._stretch_builder.stretch_changed.connect(self._on_builder_stretch_changed)
         self._stretch_builder.rejected.connect(self._on_builder_rejected)
+        self._app_state.stretch_change_cancelled.connect(self._on_stretch_change_cancelled)
 
         self._link_view_scrolling = False
         self._link_view_state = GeographicLinkState.NO_LINK
@@ -377,7 +379,7 @@ class MainViewWidget(RasterPane):
         dataset = rasterview.get_raster_data()
         ds_id = dataset.get_id()
         bands = rasterview.get_display_bands()
-        self._stretch_builder_panel = (rasterview_pos, ds_id)
+        self._stretch_builder_panel = (rasterview_pos, ds_id, tuple(bands))
         self._stretch_builder_saved_own = {
             k: v for k, v in self._panel_stretch_overrides.items() if k[:2] == (rasterview_pos, ds_id)
         }
@@ -418,12 +420,25 @@ class MainViewWidget(RasterPane):
         shown; ``StretchBuilderDialog.reject`` has already restored the shared
         ones.
         """
-        pos, ds_id = self._stretch_builder_panel
+        pos, ds_id, _ = self._stretch_builder_panel
         for key in [k for k in self._panel_stretch_overrides if k[:2] == (pos, ds_id)]:
             del self._panel_stretch_overrides[key]
         self._panel_stretch_overrides.update(self._stretch_builder_saved_own)
         with render_progress(self.tr("Applying contrast stretch..."), cancellable=False):
             self._render_panel_stretches(pos, ds_id)
+
+    def _on_stretch_change_cancelled(self, ds_id: int, bands: Tuple):
+        """
+        After a cancelled stretch change for the dataset and bands the Stretch
+        Builder is showing, reload its controls from what its panel shows.  The
+        reload emits no ``stretch_changed``.
+        """
+        if not self._stretch_builder.isVisible():
+            return
+        pos, builder_ds_id, builder_bands = self._stretch_builder_panel
+        if ds_id != builder_ds_id or tuple(bands) != builder_bands:
+            return
+        self._stretch_builder.reload_stretches(self._panel_stretches(pos, ds_id, bands))
 
     def _render_panel_stretches(self, pos: Tuple[int, int], ds_id: int):
         """Re-render the panel at ``pos`` with its stretches, if it still shows dataset ``ds_id``."""

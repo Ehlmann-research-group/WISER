@@ -1088,7 +1088,6 @@ class StretchBuilderDialog(QDialog):
 
         self.setLayout(layout)
 
-        self._app_state.stretch_change_cancelled.connect(self._on_stretch_change_cancelled)
         self._app_state.dataset_removed.connect(self._on_dataset_removed)
 
     def showEvent(self, event: QShowEvent):
@@ -1249,21 +1248,6 @@ class StretchBuilderDialog(QDialog):
         configuration, one per channel currently being manipulated.
         """
         return [self._get_channel_stretch(i) for i in range(self._num_active_channels)]
-
-    def _on_stretch_change_cancelled(self, ds_id: int, bands: Tuple):
-        """
-        After a cancelled stretch change for the dataset and bands this dialog is
-        showing, reload its controls from the stretches the application state
-        restored.  The reload emits no ``stretch_changed``.
-        """
-        if (
-            not self.isVisible()
-            or ds_id != self._dataset.get_id()
-            or tuple(bands) != tuple(self._display_bands)
-        ):
-            return
-
-        self.reload_stretches(self._app_state.get_stretches(ds_id, bands))
 
     def reload_stretches(self, stretches):
         """

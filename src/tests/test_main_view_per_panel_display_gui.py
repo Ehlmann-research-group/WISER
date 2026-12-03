@@ -257,14 +257,14 @@ def _stretch_from(m, pos, click, apply_everywhere=None):
     Open the stretch builder from main-view panel ``pos`` the way the panel's
     toolbar does, set the scope checkbox (left as opened when ``None``), and
     click the ``click`` control of the stretch configuration.  Returns the
-    builder and the checkbox state on opening.
+    builder and the checkbox state on opening.  The builder stays open:
+    ``WiserTestModel.run`` would close (and so accept) it.
     """
     builder = m.get_stretch_builder(pos)
     opened = builder._cb_apply_globally.isChecked()
     if apply_everywhere is not None:
         builder._cb_apply_globally.setChecked(apply_everywhere)
     getattr(builder._stretch_config._ui, click).click()
-    m.run()
     return builder, opened
 
 
@@ -372,16 +372,16 @@ def test_builder_cancel_restores_every_pane(model, via, own_at_open, apply_every
     builder, opened = _stretch_from(model, RIGHT, "rb_stretch_equalize", apply_everywhere=apply_everywhere)
     assert opened is (not own_at_open)
     builder._stretch_config._ui.rb_cond_sqrt.click()
-    model.run()
     assert _display_state(model)["panes"]["right"][0] != before["panes"]["right"][0]
+    assert builder.isVisible()
 
     if via == "cancel":
         builder.findChild(QDialogButtonBox).button(QDialogButtonBox.Cancel).click()
     else:
         QTest.keyClick(builder, Qt.Key_Escape)
-    model.run()
 
-    assert not builder.isVisible()
+    assert not builder.isVisible() and builder.result() == QDialog.Rejected
+    model.run()
     _assert_same_display(model, before)
 
 
@@ -415,7 +415,6 @@ def test_render_cancel_keeps_the_panels_own_stretch(model, monkeypatch, apply_ev
     seen = _cancel_at_step(monkeypatch, 3)
     builder._cb_apply_globally.setChecked(apply_everywhere)
     builder._stretch_config._ui.rb_stretch_equalize.click()
-    model.run()
 
     assert len(seen) == 1 and seen[0][0].was_cancelled()
     # Only the equalize request itself; the reload after the cancel emits nothing.
@@ -429,13 +428,37 @@ def test_render_cancel_keeps_the_panels_own_stretch(model, monkeypatch, apply_ev
         assert np.isclose(built.upper(), expected.upper(), atol=1e-6)
 
 
+def test_cancelled_shared_change_reloads_the_builder_from_its_panel(model, monkeypatch):
+    # A shared linear stretch, and the right panel's own equalize stretch.
+    builder, _ = _stretch_from(model, LEFT, "button_linear_5_0", apply_everywhere=True)
+    builder, _ = _stretch_from(model, RIGHT, "rb_stretch_equalize", apply_everywhere=False)
+    own = list(model.get_main_view_rv(RIGHT).get_stretches())
+    before = _display_state(model)
+    emitted = []
+    builder.stretch_changed.connect(lambda *args: emitted.append(args))
+
+    # A shared change from outside the builder (as a project load makes), cancelled.
+    seen = _cancel_at_step(monkeypatch, 1)
+    bands = tuple(model.get_main_view_rv(RIGHT).get_display_bands())
+    assert builder.isVisible()
+    model.app_state.set_stretches(model.ds.get_id(), bands, [StretchLinear(0.3, 0.6) for _ in bands])
+
+    assert seen and seen[0][0].was_cancelled()
+    _assert_same_display(model, before)
+    assert emitted == []
+    # The builder still shows the right panel's own stretch.
+    assert builder._stretch_config.get_stretch_type() == StretchType.EQUALIZE_STRETCH
+    for built, expected in zip(builder.get_stretches(), own):
+        assert built == expected
+
+
 def test_layout_change_drops_the_removed_panels_stretch(model):
     builder, _ = _stretch_from(model, RIGHT, "button_linear_2_5", apply_everywhere=False)
+    assert builder.isVisible()
     model.set_main_view_layout((1, 1))
-    model.run()
 
+    assert not builder.isVisible() and builder.result() == QDialog.Accepted
     assert model.main_view._panel_stretch_overrides == {}
-    assert not builder.isVisible()
 
 
 @pytest.mark.parametrize("numba", [False, True])

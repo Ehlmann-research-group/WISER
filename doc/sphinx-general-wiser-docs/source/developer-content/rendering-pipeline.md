@@ -205,8 +205,9 @@ What keeps that time from looking like a hang:
   under the progress; on cancel every touched view is restored, including panes
   that had already finished, the render-cache entries those renders added are
   removed, `set_stretches()` puts back the previous stretches in
-  `ApplicationState`, and its `stretch_change_cancelled` signal makes the
-  stretch builder reload its controls from them. No pane shows a partial image.
+  `ApplicationState`, and its `stretch_change_cancelled` signal makes
+  `MainViewWidget` reload the stretch builder's controls from what the panel
+  it is open for shows. No pane shows a partial image.
 - **Dataset open shows progress without Cancel.** Opening a dataset always
   displays it.
 - **A band-chooser change has no dialog.** `set_display_bands()` renders in
