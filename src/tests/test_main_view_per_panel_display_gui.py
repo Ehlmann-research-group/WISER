@@ -21,6 +21,8 @@ import tests.context  # noqa: F401 -- adds src/ to sys.path
 
 import wiser.gui.rasterview as rvmod
 import wiser.gui.render_progress as rpmod
+import wiser.gui.stretch_builder as sbmod
+import wiser.raster.utils as rutils
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMessageBox
@@ -434,6 +436,27 @@ def test_layout_change_drops_the_removed_panels_stretch(model):
 
     assert model.main_view._panel_stretch_overrides == {}
     assert not builder.isVisible()
+
+
+@pytest.mark.parametrize("numba", [False, True])
+@pytest.mark.parametrize("apply_everywhere", [True, False])
+def test_band_change_keeping_an_equalized_band(model, monkeypatch, numba, apply_everywhere):
+    """
+    NEW_BANDS keeps the original blue band, so the view compares that channel's
+    old and new equalize stretch when the bands change.
+    """
+    if numba:
+        for mod in (sbmod, rvmod, rutils):
+            monkeypatch.setattr(mod, "ARRAY_NUMBA_THRESHOLD", 0)
+    assert model.original[2] == NEW_BANDS[2]
+    _stretch_from(model, RIGHT, "rb_stretch_equalize", apply_everywhere=apply_everywhere)
+
+    _choose_bands(model, RIGHT, NEW_BANDS, apply_everywhere=apply_everywhere)
+
+    right = model.get_main_view_rv(RIGHT)
+    assert tuple(right.get_display_bands()) == NEW_BANDS
+    blue = right.get_stretches()[2]
+    assert (type(blue).__name__ == "StretchHistEqualizeUsingNumba") is numba
 
 
 # --- (c) projects -----------------------------------------------------------------

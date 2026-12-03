@@ -8,6 +8,7 @@ import numpy as np
 try:
     from numba import jit
     from numba.experimental import jitclass
+    from numba.experimental.jitclass.boxing import _specialize_box
     from numba import (
         types,
         int8,
@@ -145,13 +146,21 @@ def numba_jitclass_wrapper(numpy_spec, nonjit_class):
 
     Returns:
         A decorator that applies Numba's `jitclass` if available; otherwise,
-        it returns the non jit class.
+        it returns the non jit class.  The jit class's instances compare with
+        ``==`` and ``!=`` through ``nonjit_class.__eq__``, run in Python: a
+        jitclass method is compiled in nopython mode, where comparing with an
+        object of another type does not compile.  ``cls``'s own ``__eq__`` and
+        ``__ne__``, if any, are not used.
     """
 
     def decorator(cls):
         if NUMBA_AVAILABLE:
             numba_spec = numpy_spec_to_numba_spec(numpy_spec)
-            return jitclass(numba_spec)(cls)
+            jit_cls = jitclass(numba_spec)(cls)
+            box = _specialize_box(jit_cls.class_type.instance_type)
+            box.__eq__ = nonjit_class.__eq__
+            box.__ne__ = lambda self, other: not nonjit_class.__eq__(self, other)
+            return jit_cls
         else:
             return nonjit_class
 

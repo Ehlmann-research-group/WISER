@@ -5,6 +5,16 @@ from enum import Enum
 import numpy as np
 from wiser.utils.numba_wrapper import numba_jitclass_wrapper
 
+
+def _same_stretch(a, b, fields) -> bool:
+    """
+    True when ``b`` is the same stretch class as ``a`` and every attribute named in
+    ``fields`` is equal; array attributes are compared element by element.  The
+    numba variant of a stretch is a different class from its pure-Python one.
+    """
+    return type(b) is type(a) and all(np.array_equal(getattr(a, f), getattr(b, f)) for f in fields)
+
+
 # An epsilon value for checking stretch ranges.
 EPSILON = 1e-6
 
@@ -147,9 +157,7 @@ class StretchBase:
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        if not isinstance(other, type(self)):
-            return False
-        return self._name == other._name
+        return _same_stretch(self, other, ("_name",))
 
 
 # Class specification in numpy, this will be transformed to a numba specification in numba_wrapper
@@ -197,9 +205,10 @@ class StretchBaseUsingNumba:
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        if not isinstance(other, type(self)):
-            return False
-        return self._name == other._name
+        # Kept so numba's on-disk caches, which record each jitclass's method
+        # names, stay loadable; numba_jitclass_wrapper gives instances
+        # nonjit_class.__eq__, run in Python.
+        raise NotImplementedError
 
 
 class StretchLinear(StretchBase):
@@ -277,26 +286,7 @@ class StretchLinear(StretchBase):
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        if not isinstance(other, type(self)):
-            return False
-        return (
-            self._name == other._name
-            and self._lower == other._lower
-            and self._upper == other._upper
-            and self._slope == other._slope
-            and self._offset == other._offset
-        )
-
-    def __ne__(self, other):
-        if not isinstance(other, type(self)):
-            return True
-        return (
-            self._name != other._name
-            or self._lower != other._lower
-            or self._upper != other._upper
-            or self._slope != other._slope
-            or self._offset != other._offset
-        )
+        return _same_stretch(self, other, ("_name", "_lower", "_upper", "_slope", "_offset"))
 
 
 # Class specification in numpy, this will be transformed to a numba specification in numba_wrapper
@@ -389,26 +379,14 @@ class StretchLinearUsingNumba:
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        if not isinstance(other, type(self)):
-            return False
-        return (
-            self._name == other._name
-            and self._lower == other._lower
-            and self._upper == other._upper
-            and self._slope == other._slope
-            and self._offset == other._offset
-        )
+        # Kept so numba's on-disk caches, which record each jitclass's method
+        # names, stay loadable; numba_jitclass_wrapper gives instances
+        # nonjit_class.__eq__, run in Python.
+        raise NotImplementedError
 
     def __ne__(self, other):
-        if not isinstance(other, type(self)):
-            return True
-        return (
-            self._name != other._name
-            or self._lower != other._lower
-            or self._upper != other._upper
-            or self._slope != other._slope
-            or self._offset != other._offset
-        )
+        # See __eq__.
+        raise NotImplementedError
 
 
 class StretchHistEqualize(StretchBase):
@@ -503,9 +481,7 @@ class StretchHistEqualize(StretchBase):
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        if not isinstance(other, type(self)):
-            return False
-        return np.array_equal(self._cdf, other._cdf) and np.array_equal(self._histo_edges, other._histo_edges)
+        return _same_stretch(self, other, ("_name", "_cdf", "_histo_edges"))
 
 
 # Define the specification
@@ -638,9 +614,10 @@ class StretchHistEqualizeUsingNumba:
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        if not isinstance(other, type(self)):
-            return False
-        return self._cdf == other._cdf and self._histo_edges == other._histo_edges
+        # Kept so numba's on-disk caches, which record each jitclass's method
+        # names, stay loadable; numba_jitclass_wrapper gives instances
+        # nonjit_class.__eq__, run in Python.
+        raise NotImplementedError
 
     def __str__(self):
         return "StretchHistEqualizeUsingNumba"
@@ -683,7 +660,7 @@ class StretchSquareRoot(StretchBase):
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        return self._name == other._name
+        return _same_stretch(self, other, ("_name",))
 
 
 # Define the class specification
@@ -728,7 +705,10 @@ class StretchSquareRootUsingNumba:
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        return self._name == other._name
+        # Kept so numba's on-disk caches, which record each jitclass's method
+        # names, stay loadable; numba_jitclass_wrapper gives instances
+        # nonjit_class.__eq__, run in Python.
+        raise NotImplementedError
 
 
 class StretchLog2(StretchBase):
@@ -769,7 +749,7 @@ class StretchLog2(StretchBase):
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        return self._name == other._name
+        return _same_stretch(self, other, ("_name",))
 
 
 log2_spec = [
@@ -820,7 +800,10 @@ class StretchLog2UsingNumba:
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        return self._name == other._name
+        # Kept so numba's on-disk caches, which record each jitclass's method
+        # names, stay loadable; numba_jitclass_wrapper gives instances
+        # nonjit_class.__eq__, run in Python.
+        raise NotImplementedError
 
 
 class StretchDecorrelation(StretchBase):
@@ -900,9 +883,7 @@ class StretchDecorrelation(StretchBase):
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        if not isinstance(other, type(self)):
-            return False
-        return self._name == other._name
+        return _same_stretch(self, other, ("_name",))
 
 
 class StretchComposite:
@@ -943,3 +924,6 @@ class StretchComposite:
 
     def __hash__(self):
         return hash(self.get_hash_tuple())
+
+    def __eq__(self, other):
+        return type(other) is type(self) and self._first == other._first and self._second == other._second
