@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QDialog
 from test_utils.test_model import WiserTestModel
 from wiser.gui import rasterpane as rasterpane_module
 from wiser.gui.band_chooser import BandChooserDialog
+from wiser.raster.stretch import StretchLinear, StretchType
 
 LEFT = (0, 0)
 RIGHT = (0, 1)
@@ -172,3 +173,66 @@ def test_closing_the_dataset_drops_the_panels_bands(model):
     model.run()
 
     assert model.main_view._panel_display_overrides == {}
+
+
+# --- (b) stretch builder --------------------------------------------------------
+
+
+def _show_builder(m, pos, stretches=None, apply_globally=True):
+    builder = m.main_view.get_stretch_builder()
+    rv = m.get_main_view_rv(pos)
+    if stretches is None:
+        stretches = rv.get_stretches()
+    builder.show(m.ds, rv.get_display_bands(), stretches, apply_globally=apply_globally)
+    return builder
+
+
+def test_builder_scope_option_follows_show(model):
+    builder = _show_builder(model, RIGHT)
+    chk = builder._cb_apply_globally
+    assert chk.isChecked()
+    assert "every pane" in chk.text().replace("&", "")
+    assert "own stretch keep it" in chk.toolTip()
+
+    _show_builder(model, RIGHT, apply_globally=False)
+    assert not chk.isChecked()
+
+
+def test_builder_emits_its_scope(model):
+    builder = _show_builder(model, RIGHT, apply_globally=False)
+    emitted = []
+    builder.stretch_changed.connect(lambda *args: emitted.append(args))
+
+    builder._stretch_config._ui.button_linear_2_5.click()
+    assert emitted and emitted[-1][3] is False
+
+    builder._cb_apply_globally.setChecked(True)
+    builder._stretch_config._ui.button_linear_5_0.click()
+    assert emitted[-1][3] is True
+
+
+def test_builder_reject_restores_the_shared_stretches_shown_at_open(model):
+    bands = tuple(model.get_main_view_rv(RIGHT).get_display_bands())
+    shared = model.app_state.get_stretches(model.ds.get_id(), bands)
+    panel = [StretchLinear(0.1, 0.9) for _ in bands]
+    builder = _show_builder(model, RIGHT, stretches=panel, apply_globally=False)
+    emitted = []
+    builder.stretch_changed.connect(lambda *args: emitted.append(args))
+
+    builder.reject()
+
+    assert emitted == [(model.ds.get_id(), bands, shared, True)]
+
+
+def test_builder_reload_stretches_emits_nothing(model):
+    builder = _show_builder(model, RIGHT)
+    emitted = []
+    builder.stretch_changed.connect(lambda *args: emitted.append(args))
+
+    builder.reload_stretches([StretchLinear(0.2, 0.7) for _ in range(3)])
+
+    assert emitted == []
+    assert builder._stretch_config.get_stretch_type() == StretchType.LINEAR_STRETCH
+    for built in builder.get_stretches():
+        # The sliders hold the bounds to their 0.005 step.
+        assert np.isclose(built.lower(), 0.2, atol=0.01) and np.isclose(built.upper(), 0.7, atol=0.01)
