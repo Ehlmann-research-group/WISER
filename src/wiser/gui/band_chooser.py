@@ -19,9 +19,15 @@ from wiser.raster.dataset import RasterDataSet, find_truecolor_bands
 
 class BandChooserDialog(QDialog):
     """
-    A dialog that shows various important system details in a plain text box,
-    so that the user can see what libraries and versions the app is using.
-    There is also a "copy to clipboard" button to simplify bug reporting.
+    A dialog for choosing a dataset's display bands: three bands for RGB or one
+    band for grayscale, with an optional colormap.
+
+    ``apply_globally`` is the initial state of the "Apply to every pane"
+    checkbox.  When ``can_apply_global`` is False the checkbox is disabled and
+    ``apply_globally`` is ignored.
+
+    Raises:
+        ValueError: if ``display_bands`` holds neither 1 nor 3 bands.
     """
 
     def __init__(

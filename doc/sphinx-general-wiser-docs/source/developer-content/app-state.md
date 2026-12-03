@@ -302,8 +302,8 @@ and low/high endpoints). When a dataset is removed, its stretches are removed to
 
 `_stretches` is the dataset's shared stretch. A main-window panel can be given
 its own stretch for a band (and its own bands) from the Stretch Builder or Band
-Chooser with "Apply to every pane" unticked; `MainViewWidget` keeps those in
-`_panel_stretch_overrides` and `_panel_display_overrides`, session-only, and they
+Chooser with "Apply to every pane" unticked; they are kept in the main view's
+`RasterPane._panel_stretch_overrides` and `_panel_display_overrides`, session-only, and they
 are not written to projects (saving them is tracked in #771).
 
 The `StretchBuilder` dialog's working state — histogram bins/edges, raw vs.
