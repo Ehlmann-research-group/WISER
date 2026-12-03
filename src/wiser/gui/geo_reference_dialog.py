@@ -205,6 +205,9 @@ class GeoReferencerDialog(QDialog):
         # Set up the UI state
         self._ui = Ui_GeoReferencerDialog()
         self._ui.setupUi(self)
+        # Wrapped, a long error such as a PROJ message shows in full without
+        # widening the dialog.
+        self._ui.lbl_message.setWordWrap(True)
 
         self._target_cbox = self._ui.cbox_target_dataset_chooser
         self._reference_cbox = self._ui.cbox_reference_dataset_chooser
@@ -1632,8 +1635,6 @@ class GeoReferencerDialog(QDialog):
         self._reference_rasterpane.update_all_rasterviews()
 
     def set_message_text(self, text: str):
-        if len(text) > 100:
-            text = text[:100] + "…"
         self._ui.lbl_message.setText(text)
 
     def _add_srs_to_output_cbox(self, srs_name: str, crs: GeneralCRS):

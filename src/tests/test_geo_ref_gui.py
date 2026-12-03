@@ -219,6 +219,18 @@ class TestGeoReferencerGUI(unittest.TestCase):
             dialog._ui.lbl_message.text(),
         )
 
+    def test_long_message_is_shown_in_full(self):
+        """A PROJ error longer than one line reaches the message line whole,
+        wrapped rather than cut off."""
+        self.test_model.open_geo_referencer()
+        dialog = self.test_model.main_window._geo_ref_dialog
+        message = "Error computing residuals: " + " ".join(["Cannot find coordinate operations"] * 8)
+
+        dialog.set_message_text(message)
+
+        self.assertEqual(dialog._ui.lbl_message.text(), message)
+        self.assertTrue(dialog._ui.lbl_message.wordWrap())
+
     def test_manual_entry_e2e(self):
         """Performs an end-to-end test of manually entering geocoordinates in the GeoReferencer.
 
