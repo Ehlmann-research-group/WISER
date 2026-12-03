@@ -137,6 +137,15 @@ asking again.
 : You selected an ENVI header or a `.tfw` world file, but the matching data file
   is not beside it. The message lists the filenames WISER looked for.
 
+**"Unrecognized wavelength unit ..."**
+: The header's `wavelength units` value is not one WISER knows, and the message
+  names it. WISER accepts, ignoring case, `Nanometers`, `Micrometers`,
+  `Microns`, `Millimeters`, `Centimeters`, `Meters`, `Angstroms`, `Wavenumber`,
+  `GHz`, `MHz`, the abbreviations `nm`, `um`, `mm`, `cm` and `m`, and `µm`
+  written with either the micro sign or the Greek letter mu. `Unknown` opens
+  the file without wavelengths. Edit the header to one of these and open the
+  file again.
+
 **The file opens, but as the wrong kind of data**
 : Open it again with the file type set explicitly instead of **All supported
   files**.

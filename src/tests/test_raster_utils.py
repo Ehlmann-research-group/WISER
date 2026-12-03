@@ -103,8 +103,39 @@ class TestRasterUtils(unittest.TestCase):
         self.assertEqual(v.unit, u.MHz)
 
     def test_make_spectral_value_throws_on_unrecognized_units(self):
-        with self.assertRaises(KeyError):
+        with self.assertRaisesRegex(ValueError, "'stone'"):
             utils.make_spectral_value(35.2, "stone")
+
+    def test_micro_sign_spellings_are_micrometers(self):
+        # U+00B5 MICRO SIGN and U+03BC GREEK SMALL LETTER MU (issue #26)
+        for spelling in ("\u00b5m", "\u03bcm", "\u00b5M"):
+            with self.subTest(spelling=spelling):
+                self.assertEqual(utils.get_spectral_unit(spelling), u.micrometer)
+
+    def test_envi_header_with_micro_sign_units_opens(self):
+        from wiser.raster.loader import RasterDataLoader
+
+        src = os.path.join(
+            os.path.dirname(__file__), "..", "test_utils", "test_datasets", "caltech_4_100_150_nm"
+        )
+        tmp = tempfile.mkdtemp()
+        try:
+            for i, unit in enumerate(["\u00b5m", "\u03bcm", "furlongs"]):
+                base = os.path.join(tmp, f"units_{i}")
+                shutil.copy(src, base)
+                with open(src + ".hdr", encoding="utf-8") as f:
+                    hdr = f.read().replace("wavelength units = Nanometers", f"wavelength units = {unit}")
+                with open(base + ".hdr", "w", encoding="utf-8") as f:
+                    f.write(hdr)
+                with self.subTest(unit=unit):
+                    if unit == "furlongs":
+                        with self.assertRaisesRegex(ValueError, "'furlongs'"):
+                            RasterDataLoader().load_from_file(base + ".hdr", interactive=False)
+                    else:
+                        ds = RasterDataLoader().load_from_file(base + ".hdr", interactive=False)[0]
+                        self.assertEqual(ds.band_list()[0]["wavelength"].unit, u.micrometer)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     # ======================================================
     # gui.util.convert_spectral()

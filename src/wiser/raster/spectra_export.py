@@ -252,7 +252,7 @@ class ImportedSpectrumData:
 
     def set_wavelength_unit(self, wavelength_unit):
         if wavelength_unit is not None:
-            # Verify that the unit is recognized.  This will throw a KeyError
+            # Verify that the unit is recognized.  This will throw a ValueError
             # if the unit is unrecognized.
             get_spectral_unit(wavelength_unit)
 

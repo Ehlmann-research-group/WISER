@@ -103,7 +103,7 @@ def get_spectral_unit_from_any(unit: Any) -> Optional[u.Unit]:
     if isinstance(unit, u.Unit):
         return unit
     elif isinstance(unit, str):
-        return KNOWN_SPECTRAL_UNITS[unit.lower()]
+        return get_spectral_unit(unit)
     else:
         return None
 
@@ -607,8 +607,21 @@ def get_spectral_unit(unit_str: str) -> u.Unit:
     """
     Given a string representation of the units, this function returns an
     ``astropy.units.Unit`` object to represent the unit.
+
+    Matching ignores case.  ``µm`` spelled with the micro sign (U+00B5) or the
+    Greek small letter mu (U+03BC) is micrometers.
+
+    Raises ``ValueError`` naming *unit_str* if it is not a recognized unit.
     """
-    return KNOWN_SPECTRAL_UNITS[unit_str.lower()]
+    key = unit_str.lower()
+    if key in ("\u00b5m", "\u03bcm"):
+        key = "um"
+    if key not in KNOWN_SPECTRAL_UNITS:
+        raise ValueError(
+            f"Unrecognized wavelength unit {unit_str!r}; expected one of "
+            f"{', '.join(KNOWN_SPECTRAL_UNITS)} or \u00b5m (case-insensitive)"
+        )
+    return KNOWN_SPECTRAL_UNITS[key]
 
 
 def spectral_unit_to_string(unit: u.Unit) -> str:
