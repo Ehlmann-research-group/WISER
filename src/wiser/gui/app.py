@@ -455,7 +455,8 @@ class DataVisualizerApp(QMainWindow):
 
         self._help_menu = self.menuBar().addMenu(self.tr("&Help"))
 
-        if platform.system() == "Windows":
+        # macOS has "About WISER" in the application menu instead.
+        if platform.system() != "Darwin":
             act = self._help_menu.addAction(self.tr("About WISER"))
             act.setMenuRole(QAction.AboutRole)
             act.triggered.connect(self.show_about_dialog)

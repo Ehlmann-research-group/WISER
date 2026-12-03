@@ -47,6 +47,9 @@ The sections below describe each one.
 **NOTE:** You can add your own tools to WISER through its plugin API. See
  [Extending WISER](../extending-wiser/index).
 
+To see which version of WISER you are running, choose **WISER ▸ About WISER**
+on macOS, or **Help ▸ About WISER** on Windows and Linux.
+
 ## WISER Configuration
 
 Settings shared by all tools are in the configuration dialog, opened from the
