@@ -1,0 +1,147 @@
+# Known Issues and Instructor Notes
+
+This page is written against **WISER 3.1.0**, the release used in the spring
+2027 class. The first half lists the problems a student can still run into in
+that release, each with a way around it. The second half is for instructors and
+teaching assistants: which data sizes to hand out, how long things take, where
+the install instructions are, and where problems get reported.
+
+To check which version you are running, open **WISER ▸ About WISER** on macOS,
+or **Help ▸ About WISER** on Windows and Linux.
+
+---
+
+## Known issues
+
+### Display and navigation
+
+**Per-panel bands and stretches are not saved in projects.**
+: A main-window panel given its own bands or stretch (the **Apply to every pane
+  showing this dataset** box unticked) returns to the dataset's shared display
+  when the project is reopened. Note the band numbers and stretch you used, and
+  set them again on the panel after opening the project.
+
+**With linked views, Ctrl+scroll over an empty panel zooms off-centre.**
+: The active panel zooms, but the point under the pointer moves. Ctrl+scroll
+  (Cmd+scroll on macOS) over a panel that shows an image instead.
+
+**On macOS, the interactive scatter plot may not redraw after Create Plot.**
+: Reported on an older release and not yet checked on 3.1.0 (#515). If the plot
+  area stays blank after you click **Create Plot**, resize the scatter-plot
+  window slightly and it redraws.
+
+### Opening data
+
+**Full EMIT granules are slow to display.**
+: Opening a full EMIT L2A granule (about 1.8 GB), and each change of displayed
+  bands, takes several seconds; contrast stretch changes are immediate. Download
+  a spatial subset from AppEEARS instead, which opens in well under a second
+  (see [Recommended data sizes](#recommended-data-sizes)).
+
+**PDS4 labels give no wavelengths.**
+: A PDS4 product opened through its `.xml` label plots spectra against band
+  number. For CRISM, open the `.img` beside the label instead; its ENVI header
+  lists the wavelengths, and WISER tells you when such a header is there.
+
+### Band math
+
+**Functions on very large cubes fail with an error.**
+: An expression that calls a function, such as `sin(d)`, fails with "Array of
+  shape ... does not match ... band(s)" when the cube is too large for WISER to
+  evaluate in one piece (#913); no wrong output is written. Run the expression
+  on a spatial or band subset small enough to fit in memory.
+
+### Regions of interest
+
+**Export all ROIs... places every ROI using the right-clicked image.**
+: An ROI drawn on a different image is written at wrong coordinates, with no
+  warning (#912). Export each ROI with **Export ROI...** from the image it was
+  drawn on.
+
+**GeoJSON files exported by earlier WISER versions no longer import.**
+: They hold pixel coordinates, not longitude and latitude, and WISER refuses
+  them with a message saying why. Redraw the ROIs, or keep them in a project file
+  instead of exporting them.
+
+**Polygon ROI statistics differ slightly from earlier versions.**
+: Polygon ROIs now include the pixels along the edge from the last vertex back
+  to the first, which earlier versions left out, so pixel counts, statistics and
+  mean spectra change slightly. This is a fix, not a fault: regenerate any
+  answer key built on polygon ROIs with 3.1.0.
+
+---
+
+## Instructor notes
+
+### Recommended data sizes
+
+Hand out spatial subsets, not full scenes, unless the lab is about handling a
+full scene.
+
+| Data | Size | Open and first display | Changing bands | Contrast stretch |
+|---|---|---|---|---|
+| EMIT L2A reflectance subset from AppEEARS | about 30 MB | under 0.2 s | immediate | immediate |
+| Full EMIT L2A reflectance granule | about 1.8 GB | about 5–10 s | about 5–10 s | under 0.5 s |
+| Tutorial fixtures (`src/test_utils/test_datasets/`) | under 1 MB each | immediate | immediate | immediate |
+
+The full-granule figures were measured on a full-size synthetic granule with
+the same chunking and compression as an AppEEARS L2A file: about 5 s on a
+recent development machine, and estimated at about 10 s on a slower one. Time a
+real granule on a typical student laptop before relying on them.
+TODO(verify)
+
+WISER keeps up to 128 MB of decoded bands per open netCDF dataset, so having
+several full granules open at once adds to memory use. The install page asks
+for 8 GB of memory at minimum and recommends 16–32 GB; band math and several
+analysis tools load their inputs into memory, so a full scene on an 8 GB laptop
+is where students are most likely to see slowdowns.
+
+Tools that run in the background (band math, PCA, MNF, K-means, filters) show
+their progress in the **Activity Monitor**, opened from the button at the right
+of the status bar, and can be cancelled there. How long each takes on a full
+granule on student hardware has not been measured. TODO(verify)
+
+### Tutorial data
+
+The {doc}`tutorials <index>` use small datasets that ship with the WISER source,
+not with the installers. Students who installed WISER from a release need to
+download the repository once (**Code ▸ Download ZIP** on the GitHub page, or
+`git clone`), as the tutorials index describes.
+
+### Installing on student laptops
+
+Point students at {doc}`Install WISER <../installation>`. It covers choosing
+the right file (Apple Silicon or Intel Mac, Windows, Linux), the first launch on
+each platform, checking the version, and the common failures. The ones students
+hit most often:
+
+- **macOS 14 (Sonoma) or newer is required.** Older Macs need a macOS update
+  first.
+- **Apple Silicon or Intel.** The `macos-arm64` file does not run on an Intel
+  Mac. The `macos-x64` file runs on Apple Silicon, but more slowly.
+- **Windows.** Windows 10 or 11, 64-bit. If Windows blocks the installer and
+  offers no **Run anyway** button, the laptop's administrator has blocked
+  unrecognized apps. Whether the 3.1.0 Windows installer is code-signed, and so
+  whether students see the SmartScreen warning at all, is to be confirmed for
+  this release. TODO(verify)
+
+### What a saved project keeps
+
+A project (**File ▸ Save Project As...**) saves the open datasets, regions of
+interest, collected spectra, contrast stretches, saved band-math expressions,
+analysis runs (PCA, MNF, K-means, linear unmixing), imported spectral
+libraries and custom coordinate systems. By default it points at the data files
+rather than copying them, so a project moved to another computer needs the data
+moved with it, or saving as self-contained. Bands and stretches given to a
+single main-window panel are not saved. See
+{doc}`Projects <../user-content/projects>` for the details.
+
+### Where students report problems
+
+Students report problems through the
+[WISER feedback form](https://forms.gle/eqkdnv9b2ogEUbPp6), which needs no
+GitHub account, or through
+[GitHub Issues](https://github.com/Ehlmann-research-group/WISER/issues/new/choose).
+A useful report names the operating system and version, the WISER version from
+the About dialog, the dataset used, the steps taken and the exact text of any
+error message. See {doc}`Contributing <../contributing>` for more.

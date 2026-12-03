@@ -6,6 +6,12 @@ through them in order and you will have used every major tool in the
 application on a real scene. If WISER is not installed yet, start with
 {doc}`Installation <../installation>`.
 
+New to WISER? Read {doc}`Navigation Basics <navigation-basics>` first: which
+pane is which, how to pan and zoom, and what the boxes drawn over the images
+mean. Using WISER in a class? See {doc}`Known Issues and Instructor Notes
+<known-issues>` for the problems you may still meet in this release and how to
+get around them.
+
 ```{admonition} What you are working with
 :class: note
 A GIS layer stores one value per pixel, or three if it is a color image. The
@@ -95,6 +101,8 @@ the steps described, not mocked up.
 
 ## Where to go from here
 
+- {doc}`Known Issues and Instructor Notes <known-issues>`: what can still go
+  wrong in this release, recommended data sizes, and where to report problems
 - {doc}`User Manual <../user-content/user-manual>`: the reference for every
   tool, dialog and option
 - {doc}`Data Analysis Tools <../user-content/data-analysis-tools/data-analysis-tools>`:
@@ -109,6 +117,7 @@ the steps described, not mocked up.
 ```{toctree}
 :hidden:
 
+navigation-basics
 01-first-look
 02-spectra
 03-regions-of-interest
@@ -117,4 +126,5 @@ the steps described, not mocked up.
 06-pca-mnf
 07-detection
 08-bench-and-close-range
+known-issues
 ```
