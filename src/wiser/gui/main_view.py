@@ -60,6 +60,12 @@ class MainViewWidget(RasterPane):
         )
         self._stretch_builder = StretchBuilderDialog(parent=self, app_state=app_state)
         self._export_image = ExportImageDialog(parent=self)
+
+        # The (bands, colormap) a panel shows a dataset with in place of the
+        # pane's, keyed by (panel position, dataset ID).  Kept for the session
+        # only; projects do not save them.
+        self._panel_display_overrides: Dict[Tuple[Tuple[int, int], int], Tuple[Tuple, Optional[str]]] = {}
+
         self._link_view_scrolling = False
         self._link_view_state = GeographicLinkState.NO_LINK
 
@@ -310,6 +316,41 @@ class MainViewWidget(RasterPane):
         super()._on_dataset_added(ds_id, view_dataset)
         self._set_dataset_tools_button_state()
 
+    def _on_dataset_removed(self, ds_id):
+        """
+        Override the base-class implementation to also drop the panels' own
+        display settings for the dataset.
+        """
+        self._drop_panel_overrides(lambda pos, key_ds_id: key_ds_id == ds_id)
+        super()._on_dataset_removed(ds_id)
+
+    def _panel_display(self, pos: Tuple[int, int], ds_id: int) -> Optional[Tuple[Tuple, Optional[str]]]:
+        return self._panel_display_overrides.get((pos, ds_id))
+
+    def _set_local_display_bands(
+        self, pos: Tuple[int, int], ds_id: int, bands: Tuple, colormap: Optional[str]
+    ):
+        """
+        Give the panel at ``pos`` its own bands and colormap for dataset
+        ``ds_id``; the other panels, the Context pane and the Zoom pane keep
+        theirs.
+        """
+        bands = tuple(bands)
+        self._panel_display_overrides[(pos, ds_id)] = (bands, colormap)
+        stretches = self._panel_stretches(pos, ds_id, bands)
+        self._rasterviews[pos].set_display_bands(bands, stretches=stretches, colormap=colormap)
+
+    def _join_pane_display(self, pos: Tuple[int, int], ds_id: int):
+        self._panel_display_overrides.pop((pos, ds_id), None)
+
+    def _drop_panel_overrides(self, matches):
+        """
+        Drop the panels' own display settings whose ``(position, dataset ID)``
+        satisfies ``matches(pos, ds_id)``.
+        """
+        for key in [k for k in self._panel_display_overrides if matches(*k)]:
+            del self._panel_display_overrides[key]
+
     def _on_import_regions_of_interest(self, rasterview):
         """
         Imports ROIs from a GeoJSON file onto the dataset ``rasterview`` shows.
@@ -430,6 +471,7 @@ class MainViewWidget(RasterPane):
             self._app_state.show_status_text(msg, 10)
 
         self._init_rasterviews(new_dim)
+        self._drop_panel_overrides(lambda pos, ds_id: pos not in self._rasterviews)
 
         self._set_dataset_tools_button_state()
         self._set_link_views_button_state()

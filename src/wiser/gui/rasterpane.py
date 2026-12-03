@@ -1589,6 +1589,7 @@ class RasterPane(QWidget):
             display_bands,
             colormap=colormap,
             can_apply_global=not singular_update,
+            apply_globally=self._panel_display(rasterview_pos, ds_id) is None,
             parent=self,
         )
         dialog.setModal(True)

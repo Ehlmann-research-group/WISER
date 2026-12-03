@@ -31,6 +31,7 @@ class BandChooserDialog(QDialog):
         display_bands: List[int],
         colormap: Optional[str] = None,
         can_apply_global: bool = True,
+        apply_globally: bool = True,
         parent=None,
     ):
         super().__init__(parent=parent)
@@ -86,7 +87,7 @@ class BandChooserDialog(QDialog):
         self._on_grayscale_choose_colormap(-1)  # The argument here is ignored
 
         if can_apply_global:
-            self._ui.chk_apply_globally.setChecked(True)
+            self._ui.chk_apply_globally.setChecked(apply_globally)
         else:
             self._ui.chk_apply_globally.setEnabled(False)
             self._ui.chk_apply_globally.setToolTip(
