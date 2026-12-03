@@ -1138,8 +1138,8 @@ class RasterPane(QWidget):
                 display_bands = self._initial_display_bands(dataset)
                 self._display_bands[ds_id] = display_bands
 
-            bands = self._display_bands[ds_id]
-            stretches = self._app_state.get_stretches(ds_id, bands)
+            bands = self._effective_display(rasterview_pos, ds_id)[0]
+            stretches = self._panel_stretches(rasterview_pos, ds_id, bands)
 
         rasterview.set_raster_data(dataset, bands, stretches)
         self._apply_colormap(rasterview)
@@ -1187,16 +1187,55 @@ class RasterPane(QWidget):
         self._display_bands[ds_id] = bands
         self._colormaps[ds_id] = colormap
 
-        # If the specified data set is the one currently being displayed, update
-        # the UI display.
-        for rv in self._rasterviews.values():
+        # Update every raster-view showing the dataset with the pane's bands,
+        # except those whose panel has its own bands for the dataset.
+        for pos, rv in self._rasterviews.items():
             rv_dataset = rv.get_raster_data()
-            if rv_dataset is not None and ds_id == rv_dataset.get_id():
-                # Get the stretches at the same time, so that we only update the
-                # raster-view once.
-                stretches = self._app_state.get_stretches(ds_id, bands)
+            if rv_dataset is None or rv_dataset.get_id() != ds_id:
+                continue
+            if self._panel_display(pos, ds_id) is not None:
+                continue
+            # Get the stretches at the same time, so that we only update the
+            # raster-view once.
+            stretches = self._panel_stretches(pos, ds_id, bands)
+            rv.set_display_bands(bands, stretches=stretches, colormap=colormap)
 
-                rv.set_display_bands(bands, stretches=stretches, colormap=colormap)
+    def _panel_display(self, pos: Tuple[int, int], ds_id: int) -> Optional[Tuple[Tuple, Optional[str]]]:
+        """
+        The ``(bands, colormap)`` the panel at ``pos`` uses for dataset ``ds_id``
+        in place of the pane's, or ``None`` when it uses the pane's.  Every panel
+        of a ``RasterPane`` uses the pane's.
+        """
+        return None
+
+    def _effective_display(self, pos: Tuple[int, int], ds_id: int) -> Tuple[Tuple, Optional[str]]:
+        """The ``(bands, colormap)`` the panel at ``pos`` shows dataset ``ds_id`` with."""
+        own = self._panel_display(pos, ds_id)
+        if own is not None:
+            return own
+        return self._display_bands[ds_id], self._colormaps.get(ds_id)
+
+    def _panel_stretches(self, pos: Tuple[int, int], ds_id: int, bands: Tuple) -> List:
+        """
+        The stretches, one per band of ``bands``, the panel at ``pos`` shows
+        dataset ``ds_id`` with.  A ``RasterPane`` uses the application state's.
+        """
+        return self._app_state.get_stretches(ds_id, bands)
+
+    def _set_local_display_bands(
+        self, pos: Tuple[int, int], ds_id: int, bands: Tuple, colormap: Optional[str]
+    ):
+        """
+        Apply a band-chooser choice made for the panel at ``pos`` that is not
+        applied to every pane.  A ``RasterPane`` applies it to all its panels.
+        """
+        self.set_display_bands(ds_id, bands, colormap=colormap)
+
+    def _join_pane_display(self, pos: Tuple[int, int], ds_id: int):
+        """
+        Make the panel at ``pos`` use the pane's bands for dataset ``ds_id``
+        again.  Every panel of a ``RasterPane`` already does.
+        """
 
     def _apply_colormap(self, rasterview: RasterView):
         """
@@ -1206,7 +1245,7 @@ class RasterPane(QWidget):
         dataset = rasterview.get_raster_data()
         if dataset is None:
             return
-        colormap = self._colormaps.get(dataset.get_id())
+        colormap = self._effective_display(self._get_rasterview_position(rasterview), dataset.get_id())[1]
         if colormap is not None:
             rasterview.set_display_bands(
                 rasterview.get_display_bands(), stretches=rasterview.get_stretches(), colormap=colormap
@@ -1541,6 +1580,7 @@ class RasterPane(QWidget):
 
         rasterview = self.get_rasterview(rasterview_pos)
         dataset = rasterview.get_raster_data()
+        ds_id = dataset.get_id()
         display_bands = rasterview.get_display_bands()
         colormap = rasterview.get_colormap()
         dialog = BandChooserDialog(
@@ -1557,14 +1597,16 @@ class RasterPane(QWidget):
             bands = dialog.get_display_bands()
             is_global = dialog.apply_globally() and not singular_update
             colormap = dialog.get_colormap_name()
+            if is_global:
+                self._join_pane_display(rasterview_pos, ds_id)
             if not singular_update:
-                self.display_bands_change.emit(dataset.get_id(), bands, colormap, is_global)
+                self.display_bands_change.emit(ds_id, bands, colormap, is_global)
 
             # Only update our display bands if the change was not global, since
             # if it was, the main application controller will change everybody's
             # display bands.
             if not is_global:
-                self.set_display_bands(dataset.get_id(), bands, colormap=colormap)
+                self._set_local_display_bands(rasterview_pos, ds_id, bands, colormap)
 
     def _on_stretch_builder(self, checked=False, rasterview_pos=(0, 0)):
         """Show the Stretch Builder on behalf of the specified raster-view."""
@@ -1584,14 +1626,16 @@ class RasterPane(QWidget):
     def _on_stretch_changed(self, ds_id, bands):
         # Iterate through all rasterviews.  If any is displaying the dataset
         # that changed stretch, update its stretches.
-        for rv in self._rasterviews.values():
+        for pos, rv in self._rasterviews.items():
             dataset = rv.get_raster_data()
             if dataset is None:
                 continue
 
             if dataset.get_id() == ds_id:
-                bands = rv.get_display_bands()
-                stretches = self._app_state.get_stretches(ds_id, bands)
+                stretches = self._panel_stretches(pos, ds_id, rv.get_display_bands())
+                # A panel with its own stretch for each band shown keeps its image.
+                if all(new is old for new, old in zip(stretches, rv.get_stretches())):
+                    continue
                 rv.set_stretches(stretches)
 
     def _on_zoom_in(self, evt):
