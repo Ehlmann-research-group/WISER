@@ -13,6 +13,7 @@ Tested features include:
 """
 import sys
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -20,6 +21,8 @@ import tests.context
 # import context
 
 from test_utils.test_model import WiserTestModel
+
+from wiser.gui import stretch_builder
 
 from wiser.gui.rasterview import (
     make_channel_image_numba,
@@ -457,6 +460,33 @@ class TestStretchBuilderGUI(unittest.TestCase):
 
     def test_linear_stretch_with_all_nan_band(self):
         self._assert_rangeless_red_band_is_left_unstretched(np.nan)
+
+    def test_stretch_low_ledit_accepts_the_displayed_minimum_and_errors_once(self):
+        """Issue #115: the bound fields show 6 decimals, so the band minimum
+        0.0075532314... is shown as 0.007553, which is below it.  Entering the
+        shown value selects the minimum; entering a value really below it
+        reports the error once, not once per key press and release."""
+        band_min = 0.0075532314367592335
+        self.test_model.load_dataset(np.linspace(band_min, 0.5, 3 * 5 * 4).reshape(3, 5, 4))
+        self.test_model.set_stretch_builder_min_max_link_state(True)
+        self.test_model.click_stretch_linear()
+        channel = self.test_model.get_channel_stretch(0)
+        shown_min = channel._ui.lineedit_min_bound.text()
+        self.assertLess(float(shown_min), band_min)
+
+        errors = []
+        with mock.patch.object(
+            stretch_builder.QMessageBox, "critical", side_effect=lambda *a, **k: errors.append(a[2])
+        ):
+            self.test_model.set_stretch_low_ledit(0, 0.1)
+            self.assertGreater(channel.get_stretch_low(), 0.0)
+            self.test_model.set_stretch_low_ledit(0, shown_min)
+            self.assertEqual(errors, [])
+            self.assertEqual(channel.get_stretch_low(), 0.0)
+            self.assertEqual(channel.get_band_stretch_bounds()[0], band_min)
+
+            self.test_model.set_stretch_low_ledit(0, 0.007)
+            self.assertEqual(errors, ["Stretch Low value can not be less than the minimum bound"])
 
     def test_stretch_low_high_slider(self):
         """Test behavior of setting stretch low/high values using sliders.

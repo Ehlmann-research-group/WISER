@@ -146,7 +146,9 @@ showing that dataset with those bands.
 everything else.
 
 **Linear Stretch** — maps a range `[low, high]` you choose to 0–255, clipping
-outside it. Set the endpoints with the sliders or by typing values. The **2.5%
+outside it. Set the endpoints with the sliders or by typing values. Values are
+shown to six decimal places, and typing the value shown for the minimum or
+maximum selects that bound exactly. The **2.5%
 linear** and **5% linear** buttons choose the endpoints for you, excluding that
 percentage of extreme values split evenly between the tails. **A 2.5% linear
 stretch is the right default for almost any scene.**

@@ -693,10 +693,36 @@ class ChannelStretchWidget(QWidget):
         if not self._high_slider_is_sliding:
             self._on_high_slider_changed()
 
+    @staticmethod
+    def _ledit_value(text, *shown_values):
+        """
+        Parses a stretch line edit's text.  The line edits show values to 6
+        decimal places, so text that reads the same as one of *shown_values*
+        at that precision is taken to mean that value exactly; otherwise a
+        bound shown rounded below the band minimum, or above the maximum,
+        would fail validation against itself.  Raises ValueError if *text* is
+        not a float.
+        """
+        value = float(text)
+        for shown in shown_values:
+            if f"{value:.6f}" == f"{shown:.6f}":
+                return shown
+        return value
+
+    def _stretch_low_from_text(self, stretch_low_text):
+        return self._ledit_value(
+            stretch_low_text, self._min_bound, self.norm_to_bounded_value(self._stretch_high)
+        )
+
+    def _stretch_high_from_text(self, stretch_high_text):
+        return self._ledit_value(
+            stretch_high_text, self._max_bound, self.norm_to_bounded_value(self._stretch_low)
+        )
+
     def validate_stretch_low_string(self, stretch_low_text):
         try:
-            stretch_low_value = float(stretch_low_text)
-        except BaseException:
+            stretch_low_value = self._stretch_low_from_text(stretch_low_text)
+        except ValueError:
             self._ui.lineedit_stretch_low.clearFocus()
             QMessageBox.critical(
                 self,
@@ -738,14 +764,14 @@ class ChannelStretchWidget(QWidget):
         if not is_stretch_low_valid:
             return
 
-        stretch_low_value = float(stretch_low_text)
+        stretch_low_value = self._stretch_low_from_text(stretch_low_text)
         self.set_stretch_low(self.bounded_value_to_normalize_bounded(stretch_low_value))
         self._on_low_slider_changed()
 
     def validate_stretch_high_string(self, stretch_high_text):
         try:
-            stretch_high_value = float(stretch_high_text)
-        except BaseException:
+            stretch_high_value = self._stretch_high_from_text(stretch_high_text)
+        except ValueError:
             self._ui.lineedit_stretch_high.clearFocus()
             QMessageBox.critical(
                 self,
@@ -786,20 +812,16 @@ class ChannelStretchWidget(QWidget):
         if not is_stretch_high_valid:
             return
 
-        stretch_high_value = float(stretch_high_text)
+        stretch_high_value = self._stretch_high_from_text(stretch_high_text)
         self.set_stretch_high(self.bounded_value_to_normalize_bounded(stretch_high_value))
         self._on_high_slider_changed()
 
     def eventFilter(self, obj: QObject, event: QEvent):
-        if obj == self._ui.lineedit_stretch_low and (
-            event.type() == QEvent.KeyRelease or event.type() == QEvent.KeyPress
-        ):
+        if obj == self._ui.lineedit_stretch_low and event.type() == QEvent.KeyPress:
             if event.key() in (Qt.Key_Return, Qt.Key_Enter):
                 self._set_stretch_low_from_ledit()
                 return True
-        elif obj == self._ui.lineedit_stretch_high and (
-            event.type() == QEvent.KeyRelease or event.type() == QEvent.KeyPress
-        ):
+        elif obj == self._ui.lineedit_stretch_high and event.type() == QEvent.KeyPress:
             if event.key() in (Qt.Key_Return, Qt.Key_Enter):
                 self._set_stretch_high_from_ledit()
                 return True
