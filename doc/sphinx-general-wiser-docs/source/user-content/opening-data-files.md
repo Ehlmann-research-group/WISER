@@ -86,6 +86,15 @@ PDS3 products may have a **detached label** (`.lbl`) beside the data, or an
 **attached label** inside a single `.img`. Select the label when there is one.
 PDS4 products use an `.xml` label — select that.
 
+WISER reads no band wavelengths from a PDS4 label, so a PDS4 product opened
+through its `.xml` plots spectra against band number. Some products ship an ENVI
+header beside the data file that does list the wavelengths. CRISM PDS4 products
+(for example the CRISM ATO bundle, `urn:nasa:pds:crism_ato_s_iof_lml`) are like
+this: the label only references a separate wavelength-table product, while
+`<name>.hdr` beside `<name>.img` lists them. Open the `.img` instead to get
+wavelengths. WISER tells you when it opens a PDS4 label that has such a header
+beside its data file.
+
 ---
 
 ## Formats WISER opens

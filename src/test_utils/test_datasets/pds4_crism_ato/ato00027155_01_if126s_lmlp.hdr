@@ -1,0 +1,13 @@
+ENVI
+description = {Trimmed from ato00027155_01_if126s_lmlp.hdr (CRISM ATO LML bundle)}
+samples = 4
+lines = 2
+bands = 3
+data type = 4
+interleave = bsq
+file type = ENVI Standard
+header offset = 0
+byte order = 0
+wavelength units = Micrometers
+wavelength = {
+0.41012, 0.41662, 0.42312}
