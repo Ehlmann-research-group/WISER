@@ -185,8 +185,9 @@ channel are independent.
 A band with no range to stretch, because every pixel holds the same value or
 no pixel holds a finite value, is left unstretched under a linear stretch and
 displays as it does with no stretch, at the bottom of its channel. Its
-**Stretch Low** and **Stretch High** controls are disabled, and the other
-channels stretch as usual.
+**Stretch Low**, **Stretch High**, **Minimum** and **Maximum** controls and its
+**Apply** and **Reset** buttons are disabled, and the other channels stretch as
+usual.
 
 ```{admonition} A known rough edge
 :class: warning

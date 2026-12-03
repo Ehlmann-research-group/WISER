@@ -298,6 +298,16 @@ class ChannelStretchWidget(QWidget):
         self._ui.lineedit_min_bound.setText(f"{self._raw_band_stats.get_min() :.6f}")
         self._ui.lineedit_max_bound.setText(f"{self._raw_band_stats.get_max() :.6f}")
 
+        # A band without a stretch range has no [min, max] interval to bound.
+        has_range = self.has_stretch_range()
+        for w in [
+            self._ui.lineedit_min_bound,
+            self._ui.lineedit_max_bound,
+            self._ui.button_apply_bounds,
+            self._ui.button_reset_bounds,
+        ]:
+            w.setEnabled(has_range)
+
     def get_dataset_id(self):
         return self._dataset.get_id()
 
@@ -424,7 +434,8 @@ class ChannelStretchWidget(QWidget):
         differ.  A constant band normalizes to a flat 0 and a band with no
         finite value has no data to stretch, so neither has a range for linear
         stretch bounds; its linear stretch is the identity on [0, 1] and its
-        stretch controls are disabled.  Requires a band set with set_band().
+        stretch and min/max bound controls are disabled.  Requires a band set
+        with set_band().
         """
         band_min, band_max = self.get_band_min_max()
         return bool(np.isfinite(band_min) and np.isfinite(band_max) and band_max > band_min)

@@ -465,6 +465,35 @@ class TestStretchBuilderGUI(unittest.TestCase):
     def test_linear_stretch_with_all_inf_band(self):
         self._assert_rangeless_red_band_is_left_unstretched(np.inf)
 
+    def test_bounds_controls_of_a_constant_band_are_disabled(self):
+        """Apply Bounds and Reset Bounds on a band with no stretch range would
+        set an empty [min, max]; the controls are disabled instead."""
+        arr = np.random.default_rng(0).normal(0, 1, (3, 10, 10)).astype(np.float32)
+        arr[0] = 3.0
+        self.test_model.load_dataset(arr)
+        self.test_model.click_stretch_linear()
+        constant, ranged = self.test_model.get_channel_stretch(0), self.test_model.get_channel_stretch(1)
+
+        raised = []
+        hook = sys.excepthook
+        sys.excepthook = lambda *exc: raised.append(exc[1])
+        try:
+            constant._ui.button_apply_bounds.click()
+            constant._ui.button_reset_bounds.click()
+        finally:
+            sys.excepthook = hook
+
+        self.assertEqual(raised, [])
+        for widget in (
+            constant._ui.button_apply_bounds,
+            constant._ui.button_reset_bounds,
+            constant._ui.lineedit_min_bound,
+            constant._ui.lineedit_max_bound,
+        ):
+            self.assertFalse(widget.isEnabled())
+        self.assertTrue(ranged._ui.button_apply_bounds.isEnabled())
+        self.assertEqual(constant.get_min_max_bounds(), (3.0, 3.0))
+
     def test_linear_stretch_with_inf_dominated_band(self):
         """A band that is mostly +/-inf stretches over its finite values."""
         band0 = np.full((40, 40), np.inf, dtype=np.float32)
