@@ -433,7 +433,7 @@ class RasterPane(QWidget):
             ":/icons/zoom-in.svg",
             self.tr("Zoom in"),
             self,
-            QKeySequence.ZoomIn,
+            QKeySequence.keyBindings(QKeySequence.ZoomIn) + [QKeySequence("Ctrl+=")],
         )
         self._act_zoom_in.triggered.connect(self._on_zoom_in)
 

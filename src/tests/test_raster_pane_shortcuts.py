@@ -1,7 +1,7 @@
 """Tests for the keyboard shortcuts of the main window and its raster panes.
 
-Ctrl+Plus / Ctrl+Minus (Cmd on macOS) zoom the raster pane that has keyboard
-focus, and "Add new Region of Interest" is Ctrl+Shift+R.  No two actions that
+Ctrl+Plus or Ctrl+Equal and Ctrl+Minus (Cmd on macOS) zoom the raster pane that
+has keyboard focus, and "Add new Region of Interest" is Ctrl+Shift+R.  No two actions that
 can be active at the same time may share a key sequence, since Qt treats such
 a key press as ambiguous and triggers neither action.
 """
@@ -119,6 +119,14 @@ class TestRasterPaneShortcuts(unittest.TestCase):
 
     def test_ctrl_plus_zooms_in_focused_zoom_pane_only(self):
         before, after = self._zoom_with_key(self.zoom_pane, self.main_view, Qt.Key_Plus)
+        self.assertGreater(after, before)
+
+    def test_ctrl_equal_zooms_in_focused_main_view_only(self):
+        before, after = self._zoom_with_key(self.main_view, self.zoom_pane, Qt.Key_Equal)
+        self.assertGreater(after, before)
+
+    def test_ctrl_equal_zooms_in_focused_zoom_pane_only(self):
+        before, after = self._zoom_with_key(self.zoom_pane, self.main_view, Qt.Key_Equal)
         self.assertGreater(after, before)
 
     def test_ctrl_minus_zooms_out_focused_zoom_pane_only(self):
