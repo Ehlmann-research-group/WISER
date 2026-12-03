@@ -507,18 +507,17 @@ class TestStretchBuilderGUI(unittest.TestCase):
             ledit.clear()
             QTest.keyClicks(ledit, f"{band_min + fraction * (band_max - band_min):.6f}")
 
-        # The sliders have 200 steps, and a typed value lands on one of them.
-        slider_step = 1 / 200 + 1e-9
+        # The sliders have 200 steps, and a typed value lands on the nearest one.
         type_value(channel._ui.lineedit_stretch_low, 0.25)
         leave(channel._ui.lineedit_stretch_low)
         type_value(channel._ui.lineedit_stretch_high, 0.75)
         leave(channel._ui.lineedit_stretch_high)
-        self.assertAlmostEqual(channel.get_stretch_low(), 0.25, delta=slider_step)
-        self.assertAlmostEqual(channel.get_stretch_high(), 0.75, delta=slider_step)
+        self.assertEqual(channel.get_stretch_low(), 0.25)
+        self.assertEqual(channel.get_stretch_high(), 0.75)
 
         type_value(channel._ui.lineedit_stretch_low, 0.5)
         QTest.keyClick(channel._ui.lineedit_stretch_low, Qt.Key_Enter)
-        self.assertAlmostEqual(channel.get_stretch_low(), 0.5, delta=slider_step)
+        self.assertEqual(channel.get_stretch_low(), 0.5)
         count = len(applied)
         leave(channel._ui.lineedit_stretch_low)
         self.assertEqual(len(applied), count)

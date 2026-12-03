@@ -452,14 +452,15 @@ class ChannelStretchWidget(QWidget):
 
     def set_stretch_low(self, value):
         """
-        Sets the low stretch value, which should be in the range [0, 1].
+        Sets the low stretch value, which should be in the range [0, 1], and
+        rounds it to the nearest step of the slider.
         Note that this is within the endpoints of the [min_bound, max_bound]
         values, which may not reflect the actual minimum and maximum values of
         the band data.
         """
         slider_range = self._ui.slider_stretch_low.maximum() - self._ui.slider_stretch_low.minimum()
         slider_value = value * slider_range
-        self._ui.slider_stretch_low.setValue(int(slider_value))
+        self._ui.slider_stretch_low.setValue(round(slider_value))
 
         raw_value = self.norm_to_bounded_value(self._stretch_low)
         self._ui.lineedit_stretch_low.setText(f"{raw_value:.6f}")
@@ -475,14 +476,15 @@ class ChannelStretchWidget(QWidget):
 
     def set_stretch_high(self, value):
         """
-        Sets the high stretch value, which should be in the range [0, 1].
+        Sets the high stretch value, which should be in the range [0, 1], and
+        rounds it to the nearest step of the slider.
         Note that this is within the endpoints of the [min_bound, max_bound]
         values, which may not reflect the actual minimum and maximum values of
         the band data.
         """
         slider_range = self._ui.slider_stretch_high.maximum() - self._ui.slider_stretch_high.minimum()
         slider_value = value * slider_range
-        self._ui.slider_stretch_high.setValue(int(slider_value))
+        self._ui.slider_stretch_high.setValue(round(slider_value))
 
         raw_value = self.norm_to_bounded_value(self._stretch_high)
         self._ui.lineedit_stretch_high.setText(f"{raw_value:.6f}")
