@@ -34,7 +34,7 @@ or **Help ▸ About WISER** on Windows and Linux.
 
 **Full EMIT granules are slow to display.**
 : Opening a full EMIT L2A granule (about 1.8 GB), and each change of displayed
-  bands, takes several seconds; contrast stretch changes are immediate. Download
+  bands, takes about 7–8 seconds; stretch changes are near-immediate. Download
   a spatial subset from AppEEARS instead, which opens in well under a second
   (see [Recommended data sizes](#recommended-data-sizes)).
 
@@ -81,14 +81,15 @@ full scene.
 | Data | Size | Open and first display | Changing bands | Contrast stretch |
 |---|---|---|---|---|
 | EMIT L2A reflectance subset from AppEEARS | about 30 MB | under 0.2 s | immediate | immediate |
-| Full EMIT L2A reflectance granule | about 1.8 GB | about 5–10 s | about 5–10 s | under 0.5 s |
+| Full EMIT L2A reflectance granule | about 1.8 GB | about 7–8 s | about 7–8 s | under 1 s |
 | Tutorial fixtures (`src/test_utils/test_datasets/`) | under 1 MB each | immediate | immediate | immediate |
 
-The full-granule figures were measured on a full-size synthetic granule with
-the same chunking and compression as an AppEEARS L2A file: about 5 s on a
-recent development machine, and estimated at about 10 s on a slower one. Time a
-real granule on a typical student laptop before relying on them.
-TODO(verify)
+The full-granule figures were measured on a recent laptop with a full-size
+synthetic granule (1280 × 1242 pixels, 285 bands) that uses the same chunking
+and compression as a real EMIT L2A file: 7.6 s to open and display, 7.4 s to
+change the RGB bands in all three panes, 0.5 s to open the Stretch Builder and
+0.7 s to apply a 2.5% linear stretch. TODO(verify): time a real LP DAAC granule
+on a typical student laptop.
 
 WISER keeps up to 128 MB of decoded bands per open netCDF dataset, so having
 several full granules open at once adds to memory use. The install page asks
@@ -119,11 +120,10 @@ hit most often:
   first.
 - **Apple Silicon or Intel.** The `macos-arm64` file does not run on an Intel
   Mac. The `macos-x64` file runs on Apple Silicon, but more slowly.
-- **Windows.** Windows 10 or 11, 64-bit. If Windows blocks the installer and
-  offers no **Run anyway** button, the laptop's administrator has blocked
-  unrecognized apps. Whether the 3.1.0 Windows installer is code-signed, and so
-  whether students see the SmartScreen warning at all, is to be confirmed for
-  this release. TODO(verify)
+- **Windows.** Windows 10 or 11, 64-bit. The 3.1.0 installer is code-signed,
+  so Windows should not show a SmartScreen warning. If Windows still blocks the
+  installer and offers no **Run anyway** button, the laptop's administrator has
+  blocked unrecognized apps.
 
 ### What a saved project keeps
 
