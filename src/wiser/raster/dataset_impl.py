@@ -1840,7 +1840,6 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         self._validate_fill_separation()
         self._glt = self._read_glt()
         self._band_cache: "OrderedDict[int, np.ndarray]" = OrderedDict()
-        self._band_cache_bytes = 0
         self._band_cache_lock = threading.Lock()
 
     def _read_glt(self) -> Optional[Tuple[np.ndarray, np.ndarray]]:
@@ -2262,10 +2261,8 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
 
             if arr.nbytes <= self._BAND_CACHE_BYTES:
                 self._band_cache[band_index] = arr
-                self._band_cache_bytes += arr.nbytes
-                while self._band_cache_bytes > self._BAND_CACHE_BYTES:
-                    _, evicted = self._band_cache.popitem(last=False)
-                    self._band_cache_bytes -= evicted.nbytes
+                while sum(a.nbytes for a in self._band_cache.values()) > self._BAND_CACHE_BYTES:
+                    self._band_cache.popitem(last=False)
             return arr.copy()
 
     def get_band_data(self, band_index, filter_data_ignore_value=True):

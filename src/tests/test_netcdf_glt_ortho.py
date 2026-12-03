@@ -13,6 +13,7 @@ compares them with the declared geotransform.
 
 import os
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 
 import netCDF4 as nc
 import numpy as np
@@ -405,8 +406,7 @@ def test_band_cache_keeps_the_most_recent_bands_within_its_cap(raw, monkeypatch)
     last = impl.num_bands() - 1
     for band in range(last + 1):
         impl.get_band_data(band)
-        assert impl._band_cache_bytes <= cap
-        assert sum(a.nbytes for a in impl._band_cache.values()) == impl._band_cache_bytes
+        assert sum(a.nbytes for a in impl._band_cache.values()) <= cap
         assert list(impl._band_cache) == list(range(max(0, band - 1), band + 1))
     assert len(calls) == last + 1
 
@@ -415,6 +415,27 @@ def test_band_cache_keeps_the_most_recent_bands_within_its_cap(raw, monkeypatch)
     np.testing.assert_array_equal(impl.get_band_data(0), _ortho_band(raw, 0))
     assert len(calls) == last + 2
     assert list(impl._band_cache) == [last, 0]
+
+
+def test_band_cache_cap_is_128_mib():
+    assert NetCDF_GDALRasterDataImpl._BAND_CACHE_BYTES == 128 * 1024 * 1024
+
+
+def test_concurrent_reads_decode_each_band_once(raw, monkeypatch):
+    impl = _open(EMIT_SUBSET)
+    bands = list(range(6))
+    cap = 185 * 157 * 4 * len(bands)
+    monkeypatch.setattr(impl, "_BAND_CACHE_BYTES", cap)
+    calls = _count_ortho_reads(impl, monkeypatch)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(impl.get_band_data, bands * 4))
+
+    assert len(calls) == len(bands)
+    assert sorted(impl._band_cache) == bands
+    assert sum(a.nbytes for a in impl._band_cache.values()) == cap
+    for band, arr in zip(bands * 4, results):
+        np.testing.assert_array_equal(arr, _ortho_band(raw, band))
 
 
 def test_band_larger_than_the_cap_is_returned_but_not_kept(raw, monkeypatch):
@@ -426,7 +447,6 @@ def test_band_larger_than_the_cap_is_returned_but_not_kept(raw, monkeypatch):
         np.testing.assert_array_equal(impl.get_band_data(5), _ortho_band(raw, 5))
     assert len(calls) == 2
     assert len(impl._band_cache) == 0
-    assert impl._band_cache_bytes == 0
 
 
 def test_mutating_a_returned_band_does_not_change_later_reads(raw):
@@ -447,7 +467,6 @@ def test_out_of_range_band_raises_and_caches_nothing(band):
     with pytest.raises(RuntimeError, match="Illegal band"):
         impl.get_band_data(band)
     assert len(impl._band_cache) == 0
-    assert impl._band_cache_bytes == 0
 
 
 def test_scaled_glt_band_is_scaled_once(tmp_path):

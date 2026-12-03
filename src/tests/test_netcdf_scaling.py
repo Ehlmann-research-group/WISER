@@ -33,7 +33,7 @@ import tests.context  # noqa: F401 -- adds src/ to sys.path
 
 from wiser.gui.similarity_transform_dialog import create_translated_dataset
 from wiser.raster.dataset import RasterDataSet
-from wiser.raster.dataset_impl import NetCDF_GDALRasterDataImpl
+from wiser.raster.dataset_impl import GDALRasterDataImpl, NetCDF_GDALRasterDataImpl
 from wiser.raster.georef_warp import TRANSFORM_TYPES, build_warp_kwargs, warp_dataset_to_path
 from wiser.raster.loader import RasterDataLoader
 
@@ -435,14 +435,16 @@ class TestSingleVariableNetCDFScaling(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self._tmp, ignore_errors=True)
 
-    def _write(self, name, *, second_variable=False, scale_factor=SCALE):
+    def _write(self, name, *, second_variable=False, scale_factor=SCALE, add_offset=OFFSET):
         path = os.path.join(self._tmp, name)
         with nc.Dataset(path, "w") as ds:
             ds.createDimension("y", ROWS)
             ds.createDimension("x", COLS)
             var = ds.createVariable("rrs", "i2", ("y", "x"), fill_value=np.int16(FILL))
-            var.setncattr("scale_factor", scale_factor)
-            var.add_offset = OFFSET
+            if scale_factor is not None:
+                var.setncattr("scale_factor", scale_factor)
+            if add_offset is not None:
+                var.setncattr("add_offset", add_offset)
             var.set_auto_scale(False)
             var[:] = self.raw
             if second_variable:
@@ -473,6 +475,40 @@ class TestSingleVariableNetCDFScaling(unittest.TestCase):
             with self.subTest(scale_factor=scale_factor):
                 with self.assertRaisesRegex(ValueError, "scale_factor"):
                     NetCDF_GDALRasterDataImpl.try_load_file(path, interactive=False)
+
+    def test_non_numeric_add_offset_raises(self):
+        path = self._write("bad_offset.nc", add_offset="0.05")
+        with self.assertRaisesRegex(ValueError, "add_offset '0.05'"):
+            NetCDF_GDALRasterDataImpl.try_load_file(path, interactive=False)
+
+    def test_add_offset_alone_is_applied(self):
+        impl = NetCDF_GDALRasterDataImpl.try_load_file(
+            self._write("offset.nc", scale_factor=None), interactive=False
+        )[0]
+
+        self.assertIsInstance(impl, NetCDF_GDALRasterDataImpl)
+        arr = impl.get_band_data(0)
+        expected = np.flipud(self.raw).astype(np.float32) + np.float32(OFFSET)
+        valid = np.flipud(self.raw) != FILL
+        np.testing.assert_allclose(np.ma.getdata(arr)[valid], expected[valid], rtol=1e-6)
+
+    def test_unpacked_single_variable_reads_as_stored(self):
+        impl = NetCDF_GDALRasterDataImpl.try_load_file(
+            self._write("plain.nc", scale_factor=None, add_offset=None), interactive=False
+        )[0]
+
+        self.assertIs(type(impl), GDALRasterDataImpl)
+        np.testing.assert_array_equal(impl.get_band_data(0), np.flipud(self.raw))
+
+    def test_file_with_no_raster_variable_raises(self):
+        # GDAL opens a file whose only variable is 1-D, with no raster bands.
+        path = os.path.join(self._tmp, "series.nc")
+        with nc.Dataset(path, "w") as ds:
+            ds.createDimension("t", 5)
+            ds.createVariable("time", "f8", ("t",))[:] = np.arange(5)
+
+        with self.assertRaisesRegex(ValueError, "has no raster variable"):
+            NetCDF_GDALRasterDataImpl.try_load_file(path, interactive=False)
 
 
 if __name__ == "__main__":
