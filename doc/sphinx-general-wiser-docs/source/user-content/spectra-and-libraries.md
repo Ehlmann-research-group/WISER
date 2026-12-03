@@ -118,7 +118,10 @@ absorption feature. A 400–2500 nm plot hides a 40 nm-wide band that a
 2100–2300 nm plot makes obvious.
 
 To save a figure, right-click the plot and choose **Export plot to image...**:
-EPS, PDF, PNG or SVG at 72, 100 or 300 dpi.
+EPS, PDF, PNG or SVG at 72, 100 or 300 dpi. The image is the plot as shown, so
+it names the spectra only if the plot has a legend. The legend defaults to **No
+legend**; choose a **Legend:** position in the configuration dialog before you
+export. The export dialog says so when the plot has no legend.
 
 ---
 
