@@ -574,6 +574,42 @@ class TestStretchBuilderGUI(unittest.TestCase):
             self.test_model.set_stretch_low_ledit(0, 0.007)
             self.assertEqual(errors, ["Stretch Low value can not be less than the minimum bound"])
 
+    def test_apply_bounds_reports_an_invalid_bound_and_keeps_the_bounds(self):
+        """Apply with Minimum >= Maximum, or a bound that is not a finite
+        number, reports the error once and leaves the bounds as they were."""
+        self.test_model.load_dataset(np.linspace(0.0, 1.0, 3 * 5 * 4).reshape(3, 5, 4))
+        self.test_model.click_stretch_linear()
+        channel = self.test_model.get_channel_stretch(0)
+        bounds = channel.get_min_max_bounds()
+        changed = []
+        channel.min_max_changed.connect(lambda *args: changed.append(args))
+
+        cases = [
+            (("0.2", "0.1"), "Minimum value must be less than the Maximum value"),
+            (("0.2", "0.2"), "Minimum value must be less than the Maximum value"),
+            (("abc", "0.1"), "Minimum is not a finite number"),
+            (("0.0", "nan"), "Maximum is not a finite number"),
+        ]
+        raised = []
+        hook = sys.excepthook
+        sys.excepthook = lambda *exc: raised.append(exc[1])
+        try:
+            for (min_text, max_text), message in cases:
+                errors = []
+                channel._ui.lineedit_min_bound.setText(min_text)
+                channel._ui.lineedit_max_bound.setText(max_text)
+                with mock.patch.object(
+                    stretch_builder.QMessageBox, "critical", side_effect=lambda *a, **k: errors.append(a[2])
+                ):
+                    channel._ui.button_apply_bounds.click()
+                self.assertEqual(errors, [message])
+                self.assertEqual(channel.get_min_max_bounds(), bounds)
+        finally:
+            sys.excepthook = hook
+
+        self.assertEqual(raised, [])
+        self.assertEqual(changed, [])
+
     def test_stretch_ledits_apply_on_focus_out_once(self):
         """Issue #95: leaving a Stretch Low/High field by Tab or a click
         applies its value, and leaving it after Enter does not apply again."""

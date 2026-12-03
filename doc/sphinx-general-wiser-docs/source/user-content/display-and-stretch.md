@@ -211,7 +211,9 @@ shadows without blowing out the highlights.
 ### Minimum and maximum limits
 
 The **Minimum** and **Maximum** boxes for each channel restrict which values
-are considered at all.
+are considered at all. **Apply** uses the typed limits and **Reset** returns to
+the band's own minimum and maximum. A limit that is not a number, or a Minimum
+that is not below the Maximum, is reported and the limits stay as they were.
 
 ```{important}
 Values outside the min/max limits are **filtered out**, not clamped. They are

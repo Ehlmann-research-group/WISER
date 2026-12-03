@@ -567,16 +567,37 @@ class ChannelStretchWidget(QWidget):
 
         self.min_max_changed.emit(self._channel_no, self._min_bound, self._max_bound)
 
+    def _report_invalid_bounds(self, message):
+        self._ui.lineedit_min_bound.clearFocus()
+        self._ui.lineedit_max_bound.clearFocus()
+        QMessageBox.critical(self, "Invalid Input", message, QMessageBox.Ok)
+
     def _on_apply_bounds(self):
         """
         Apply the user-specified min/max bounds to the band data, masking values
         that are outside of this range, and recompute the histogram based on the
-        specified bounds.
+        specified bounds.  A bound that is not a finite number, or a Minimum not
+        less than the Maximum, is reported and the bounds are left unchanged.
         """
-        self.set_min_max_bounds(
-            float(self._ui.lineedit_min_bound.text()),
-            float(self._ui.lineedit_max_bound.text()),
-        )
+        bounds = []
+        for name, ledit in (
+            ("Minimum", self._ui.lineedit_min_bound),
+            ("Maximum", self._ui.lineedit_max_bound),
+        ):
+            try:
+                value = float(ledit.text())
+            except ValueError:
+                value = None
+            if value is None or not np.isfinite(value):
+                self._report_invalid_bounds(f"{name} is not a finite number")
+                return
+            bounds.append(value)
+
+        if bounds[0] >= bounds[1]:
+            self._report_invalid_bounds("Minimum value must be less than the Maximum value")
+            return
+
+        self.set_min_max_bounds(*bounds)
 
         self.min_max_changed.emit(self._channel_no, self._min_bound, self._max_bound)
 
