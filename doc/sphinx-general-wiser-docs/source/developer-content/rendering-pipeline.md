@@ -130,9 +130,9 @@ sequenceDiagram
     participant RP as RasterPane
     participant RV as RasterView
 
-    Note over SB,RV: Stretch changed
-    SB->>App: stretch_changed(ds_id, bands, stretches)
-    App->>AS: set_stretches(ds_id, bands, stretches)
+    Note over SB,RV: Stretch changed (applied to every pane)
+    SB->>RP: stretch_changed(ds_id, bands, stretches, True) to MainViewWidget
+    RP->>AS: set_stretches(ds_id, bands, stretches)
     AS->>RP: stretch_changed(ds_id, bands)
     RP->>AS: get_stretches(ds_id, bands)
     RP->>RV: set_stretches(stretches)
@@ -146,10 +146,17 @@ sequenceDiagram
     RV->>RV: update_display_image()
 ```
 
-**Stretch change path** — `StretchBuilderDialog.stretch_changed`
-→ `App._on_stretch_changed` → `ApplicationState.set_stretches` (stores the
-stretch per `(ds_id, band_index)` and re-emits `stretch_changed`)
-→ `RasterPane._on_stretch_changed` → `RasterView.set_stretches`.
+**Stretch change path** — `StretchBuilderDialog.stretch_changed(ds_id, bands,
+stretches, apply_globally)` → `MainViewWidget._on_builder_stretch_changed`.
+Applied globally, it drops the originating panel's own stretches for `bands` and
+calls `ApplicationState.set_stretches` (stores the stretch per
+`(ds_id, band_index)` and re-emits `stretch_changed`)
+→ `RasterPane._on_stretch_changed` → `RasterView.set_stretches` for every view
+whose panel stretches changed. Otherwise the stretches become that panel's own,
+keyed by `(position, ds_id, band_index)` in `MainViewWidget`, and only that view
+re-renders; `ApplicationState` is not touched. Cancelling the builder re-emits
+the shared stretches recorded when it was shown (globally), and
+`MainViewWidget` restores the panel's own stretches from that time.
 
 **Band/colormap change path** — `BandChooserDialog` returns from `exec_()`
 → `RasterPane._on_band_chooser` emits `display_bands_change`

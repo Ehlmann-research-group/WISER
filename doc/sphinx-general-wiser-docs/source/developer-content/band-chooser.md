@@ -40,9 +40,14 @@ BandChooserDialog(
     display_bands: List[int],     # current bands: 1-tuple or 3-tuple
     colormap: Optional[str] = None,
     can_apply_global: bool = True,
+    apply_globally: bool = True,  # initial state of the scope checkbox
     parent=None,
 )
 ```
+
+`RasterPane._on_band_chooser()` passes `apply_globally=False` when the panel it
+opens the dialog for has its own bands (see `_panel_display()` below), so the
+checkbox opens reflecting the panel's current scope.
 
 On construction the dialog:
 
@@ -146,8 +151,8 @@ sequenceDiagram
         RP->>App: display_bands_change(ds_id, bands, colormap, is_global)
         App->>RP: set_display_bands(ds_id, bands, colormap) on every pane
         RP->>RV: set_display_bands(bands, stretches, colormap)
-    else local (this pane only)
-        RP->>RV: set_display_bands(bands, colormap=colormap)
+    else local (this pane, or this main-view panel only)
+        RP->>RV: set_display_bands(bands, stretches, colormap)
     end
     RV->>RV: update_display_image()
 ```
@@ -167,19 +172,26 @@ So `apply_globally()` is the only value that changes the pane's *behavior*
 routes them (`_on_band_chooser`, `src/wiser/gui/rasterpane.py`, the
 `if dialog.exec_() == QDialog.Accepted:` block):
 
-- **Global** (`apply_globally()` is `True`): emit
+- **Global** (`apply_globally()` is `True`): call `_join_pane_display(pos, ds_id)`
+  so the originating panel uses the pane's bands again, then emit
   `display_bands_change(ds_id, bands, colormap, is_global)`. `App` receives it and
   calls `set_display_bands` on every pane (context, main, zoom) so they stay in
   sync.
-- **Local**: call this pane's own `set_display_bands(ds_id, bands, colormap)`
-  directly, skipping the broadcast.
+- **Local**: call `_set_local_display_bands(pos, ds_id, bands, colormap)`,
+  skipping the broadcast. In the base `RasterPane` this is the pane's own
+  `set_display_bands()`; `MainViewWidget` instead records the bands and colormap
+  as the panel's own, keyed by `(position, dataset ID)`, and re-renders only that
+  panel.
 
-Both routes converge on `RasterPane.set_display_bands(ds_id, bands, colormap)`,
-which loops over the pane's rasterviews and, for each one showing this dataset,
-calls `RasterView.set_display_bands(bands, stretches, colormap)` — forwarding the
-exact `bands` tuple that `BandChooserDialog.get_display_bands()` returned. (The
-`stretches` are looked up from `ApplicationState` by the pane at this point so the
-view only re-renders once.)
+`RasterPane.set_display_bands(ds_id, bands, colormap)` records the pane's bands
+for the dataset and loops over the pane's rasterviews; for each one showing this
+dataset whose panel has no bands of its own (`_panel_display(pos, ds_id)` is
+`None`), it calls `RasterView.set_display_bands(bands, stretches, colormap)` —
+forwarding the exact `bands` tuple that `BandChooserDialog.get_display_bands()`
+returned. (The panel's stretches are looked up through `_panel_stretches()` at
+this point so the view only re-renders once.) A panel's own settings are dropped
+when its dataset closes or the panel leaves the layout, and are never saved in a
+project.
 
 The same `BandChooserDialog` is reused elsewhere (e.g.
 `similarity_transform_pane.py`, `geo_reference_pane.py`, and a plugin-facing
