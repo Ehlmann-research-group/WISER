@@ -494,6 +494,43 @@ class TestStretchBuilderGUI(unittest.TestCase):
         self.assertTrue(ranged._ui.button_apply_bounds.isEnabled())
         self.assertEqual(constant.get_min_max_bounds(), (3.0, 3.0))
 
+    def _equalize_with_red_band(self, band0):
+        """Full -> equalize on an RGB whose red band is band0.  Returns the two
+        images, the red channel's stretch and the exceptions raised from Qt
+        slots on the way."""
+        arr = np.random.default_rng(0).normal(0, 1, (3, 40, 40)).astype(np.float32)
+        arr[0] = band0
+        self.test_model.load_dataset(arr)
+
+        raised = []
+        hook = sys.excepthook
+        sys.excepthook = lambda *exc: raised.append(exc[1])
+        try:
+            self.test_model.click_stretch_full_linear()
+            full = self.test_model.get_main_view_rv_image_data().copy()
+            self.test_model.click_stretch_hist_equalize()
+            equalized = self.test_model.get_main_view_rv_image_data().copy()
+            stretch = self.test_model.get_stretch_builder().get_stretches()[0]
+        finally:
+            sys.excepthook = hook
+        return full, equalized, stretch, raised
+
+    def _assert_equalize_leaves_red_band_unstretched(self, band0):
+        full, equalized, stretch, raised = self._equalize_with_red_band(band0)
+
+        self.assertEqual(raised, [])
+        probe = np.array([0.0, 0.25, 1.0], dtype=np.float32)
+        stretch.apply(probe)
+        np.testing.assert_array_equal(probe, [0.0, 0.25, 1.0])
+        np.testing.assert_array_equal((np.asarray(equalized) >> 16) & 0xFF, (np.asarray(full) >> 16) & 0xFF)
+        self.assertFalse(np.array_equal(equalized, full))
+
+    def test_equalize_stretch_with_constant_band(self):
+        self._assert_equalize_leaves_red_band_unstretched(3.0)
+
+    def test_equalize_stretch_with_all_nan_band(self):
+        self._assert_equalize_leaves_red_band_unstretched(np.nan)
+
     def test_linear_stretch_with_inf_dominated_band(self):
         """A band that is mostly +/-inf stretches over its finite values."""
         band0 = np.full((40, 40), np.inf, dtype=np.float32)

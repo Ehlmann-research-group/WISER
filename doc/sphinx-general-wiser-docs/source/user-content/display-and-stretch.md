@@ -183,8 +183,8 @@ linear red channel with an equalized green one. The *parameters* of each
 channel are independent.
 
 A band with no range to stretch, because every pixel holds the same value or
-no pixel holds a finite value, is left unstretched under a linear stretch and
-displays as it does with no stretch, at the bottom of its channel. Its
+no pixel holds a finite value, is left unstretched under a linear or equalize
+stretch and displays as it does with no stretch, at the bottom of its channel. Its
 **Stretch Low**, **Stretch High**, **Minimum** and **Maximum** controls and its
 **Apply** and **Reset** buttons are disabled, and the other channels stretch as
 usual.

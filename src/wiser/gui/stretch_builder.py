@@ -1153,7 +1153,13 @@ class StretchBuilderDialog(QDialog):
             stretch = self._get_channel_stretch_type(channel, stretch_type)(low, high)
 
         elif stretch_type == StretchType.EQUALIZE_STRETCH:
-            bins, edges = channel.get_histogram()
+            if channel.has_stretch_range():
+                bins, edges = channel.get_histogram()
+            else:
+                # Without a stretch range the band's histogram is a single
+                # spike or empty.  These give the CDF nodes (0, 0) and (1, 1):
+                # the identity on [0, 1].
+                bins, edges = np.array([0, 1], dtype=np.int64), np.array([0.0, 1.0, 2.0])
             stretch = self._get_channel_stretch_type(channel, stretch_type)(bins, edges)
 
         elif stretch_type == StretchType.DECORRELATION_STRETCH:
