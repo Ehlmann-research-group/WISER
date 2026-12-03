@@ -214,8 +214,13 @@ class ChannelStretchWidget(QWidget):
         # ============================================================
         # User Interface Config:
 
+        # Enter is handled by eventFilter, which consumes it so the dialog's
+        # default button does not also accept the dialog.  editingFinished
+        # covers leaving the field by Tab or a click.
         self._ui.lineedit_stretch_low.installEventFilter(self)
         self._ui.lineedit_stretch_high.installEventFilter(self)
+        self._ui.lineedit_stretch_low.editingFinished.connect(self._set_stretch_low_from_ledit)
+        self._ui.lineedit_stretch_high.editingFinished.connect(self._set_stretch_high_from_ledit)
 
         self._histogram_figure, self._histogram_axes = plt.subplots(constrained_layout=True)
         self._histogram_figure.set_constrained_layout_pads(w_pad=0, h_pad=0, wspace=0, hspace=0)
@@ -758,6 +763,10 @@ class ChannelStretchWidget(QWidget):
         # Get the text in the self._ui.lineedit_stretch_low
         stretch_low_text = self._ui.lineedit_stretch_low.text()
 
+        # Text still showing the applied value has nothing to apply.
+        if stretch_low_text == f"{self.norm_to_bounded_value(self._stretch_low):.6f}":
+            return
+
         # Check to make sure the string is valid
         is_stretch_low_valid = self.validate_stretch_low_string(stretch_low_text)
 
@@ -805,6 +814,10 @@ class ChannelStretchWidget(QWidget):
 
     def _set_stretch_high_from_ledit(self):
         stretch_high_text = self._ui.lineedit_stretch_high.text()
+
+        # Text still showing the applied value has nothing to apply.
+        if stretch_high_text == f"{self.norm_to_bounded_value(self._stretch_high):.6f}":
+            return
 
         # Check to make sure the string is valid
         is_stretch_high_valid = self.validate_stretch_high_string(stretch_high_text)

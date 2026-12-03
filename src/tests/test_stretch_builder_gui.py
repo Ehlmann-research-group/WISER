@@ -41,6 +41,7 @@ from wiser.raster.stretch import (
 from PySide6.QtCore import *
 from PySide6.QtGui import *
 from PySide6.QtWidgets import *
+from PySide6.QtTest import QTest
 
 import pytest
 
@@ -487,6 +488,40 @@ class TestStretchBuilderGUI(unittest.TestCase):
 
             self.test_model.set_stretch_low_ledit(0, 0.007)
             self.assertEqual(errors, ["Stretch Low value can not be less than the minimum bound"])
+
+    def test_stretch_ledits_apply_on_focus_out_once(self):
+        """Issue #95: leaving a Stretch Low/High field by Tab or a click
+        applies its value, and leaving it after Enter does not apply again."""
+        self.test_model.load_dataset(np.linspace(0.0, 1.0, 3 * 5 * 4).reshape(3, 5, 4))
+        self.test_model.click_stretch_linear()
+        channel = self.test_model.get_channel_stretch(0)
+        band_min, band_max = channel.get_band_min_max()
+        applied = []
+        channel.stretch_low_changed.connect(lambda _, value: applied.append(("low", value)))
+        channel.stretch_high_changed.connect(lambda _, value: applied.append(("high", value)))
+
+        def leave(ledit):
+            QApplication.sendEvent(ledit, QFocusEvent(QEvent.FocusOut, Qt.TabFocusReason))
+
+        def type_value(ledit, fraction):
+            ledit.clear()
+            QTest.keyClicks(ledit, f"{band_min + fraction * (band_max - band_min):.6f}")
+
+        # The sliders have 200 steps, and a typed value lands on one of them.
+        slider_step = 1 / 200 + 1e-9
+        type_value(channel._ui.lineedit_stretch_low, 0.25)
+        leave(channel._ui.lineedit_stretch_low)
+        type_value(channel._ui.lineedit_stretch_high, 0.75)
+        leave(channel._ui.lineedit_stretch_high)
+        self.assertAlmostEqual(channel.get_stretch_low(), 0.25, delta=slider_step)
+        self.assertAlmostEqual(channel.get_stretch_high(), 0.75, delta=slider_step)
+
+        type_value(channel._ui.lineedit_stretch_low, 0.5)
+        QTest.keyClick(channel._ui.lineedit_stretch_low, Qt.Key_Enter)
+        self.assertAlmostEqual(channel.get_stretch_low(), 0.5, delta=slider_step)
+        count = len(applied)
+        leave(channel._ui.lineedit_stretch_low)
+        self.assertEqual(len(applied), count)
 
     def test_stretch_low_high_slider(self):
         """Test behavior of setting stretch low/high values using sliders.
