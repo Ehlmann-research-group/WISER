@@ -421,14 +421,15 @@ class TestStretchBuilderGUI(unittest.TestCase):
         close = np.allclose(context_pane_rv_img_data, expected_norm_data)
         self.assertTrue(close)
 
-    def _load_rgb_with_red_band(self, band0):
-        """Loads a random RGB, whose red band is band0 unless that is None, and
-        shows it in the main view.  The green and blue bands do not depend on
-        band0."""
+    def _load_rgb_with_red_band(self, band0, ignore_value=None):
+        """Loads a random RGB, whose red band is band0 unless that is None,
+        with the data ignore value ignore_value, and shows it in the main view.
+        The green and blue bands do not depend on band0."""
         arr = np.random.default_rng(0).normal(0, 1, (3, 40, 40)).astype(np.float32)
         if band0 is not None:
             arr[0] = band0
         dataset = self.test_model.load_dataset(arr)
+        dataset.set_data_ignore_value(ignore_value)
         self.test_model.set_main_view_rv((0, 0), dataset.get_id())
 
     @staticmethod
@@ -436,17 +437,16 @@ class TestStretchBuilderGUI(unittest.TestCase):
         image = np.asarray(image)
         return np.stack([(image >> 8) & 0xFF, image & 0xFF])
 
-    def _run_linear_round_trip(self, band0):
+    def _run_linear_round_trip(self, band0, ignore_value=None):
         """Full -> 2.5% linear -> reopen the builder -> full, on an RGB whose
         red band is band0.  Returns the images, whether the red channel's
         stretch controls were enabled under the linear stretch, and the
         exceptions raised from Qt slots on the way."""
-        self._load_rgb_with_red_band(band0)
-
         raised = []
         hook = sys.excepthook
         sys.excepthook = lambda *exc: raised.append(exc[1])
         try:
+            self._load_rgb_with_red_band(band0, ignore_value)
             self.test_model.click_stretch_full_linear()
             full = self.test_model.get_main_view_rv_image_data().copy()
             self.test_model.click_stretch_linear_2_5()
@@ -460,8 +460,10 @@ class TestStretchBuilderGUI(unittest.TestCase):
             sys.excepthook = hook
         return full, linear, back, stretches, channel, controls_enabled, raised
 
-    def _assert_rangeless_red_band_is_left_unstretched(self, band0):
-        full, linear, back, stretches, channel, enabled, raised = self._run_linear_round_trip(band0)
+    def _assert_rangeless_red_band_is_left_unstretched(self, band0, ignore_value=None):
+        full, linear, back, stretches, channel, enabled, raised = self._run_linear_round_trip(
+            band0, ignore_value
+        )
 
         self.assertEqual(raised, [])
         self.assertEqual((stretches[0].lower(), stretches[0].upper()), (0.0, 1.0))
@@ -483,6 +485,11 @@ class TestStretchBuilderGUI(unittest.TestCase):
 
     def test_linear_stretch_with_all_inf_band(self):
         self._assert_rangeless_red_band_is_left_unstretched(np.inf)
+
+    def test_linear_stretch_with_all_data_ignore_band(self):
+        """A band that is all data ignore value is fully masked, so it has no
+        stretch range either."""
+        self._assert_rangeless_red_band_is_left_unstretched(-9999.0, ignore_value=-9999.0)
 
     def test_bounds_controls_of_a_constant_band_are_disabled(self):
         """Apply Bounds and Reset Bounds on a band with no stretch range would
@@ -513,16 +520,15 @@ class TestStretchBuilderGUI(unittest.TestCase):
         self.assertTrue(ranged._ui.button_apply_bounds.isEnabled())
         self.assertEqual(constant.get_min_max_bounds(), (3.0, 3.0))
 
-    def _equalize_with_red_band(self, band0):
+    def _equalize_with_red_band(self, band0, ignore_value=None):
         """Full -> equalize on an RGB whose red band is band0.  Returns the two
         images, the red channel's stretch and the exceptions raised from Qt
         slots on the way."""
-        self._load_rgb_with_red_band(band0)
-
         raised = []
         hook = sys.excepthook
         sys.excepthook = lambda *exc: raised.append(exc[1])
         try:
+            self._load_rgb_with_red_band(band0, ignore_value)
             self.test_model.click_stretch_full_linear()
             full = self.test_model.get_main_view_rv_image_data().copy()
             self.test_model.click_stretch_hist_equalize()
@@ -532,8 +538,8 @@ class TestStretchBuilderGUI(unittest.TestCase):
             sys.excepthook = hook
         return full, equalized, stretch, raised
 
-    def _assert_equalize_leaves_red_band_unstretched(self, band0):
-        full, equalized, stretch, raised = self._equalize_with_red_band(band0)
+    def _assert_equalize_leaves_red_band_unstretched(self, band0, ignore_value=None):
+        full, equalized, stretch, raised = self._equalize_with_red_band(band0, ignore_value)
 
         self.assertEqual(raised, [])
         # An equalize stretch, so reopening the builder still selects Equalize.
@@ -555,6 +561,9 @@ class TestStretchBuilderGUI(unittest.TestCase):
 
     def test_equalize_stretch_with_all_inf_band(self):
         self._assert_equalize_leaves_red_band_unstretched(np.inf)
+
+    def test_equalize_stretch_with_all_data_ignore_band(self):
+        self._assert_equalize_leaves_red_band_unstretched(-9999.0, ignore_value=-9999.0)
 
     def test_linear_stretch_with_inf_dominated_band(self):
         """A band that is mostly +/-inf stretches over its finite values."""
