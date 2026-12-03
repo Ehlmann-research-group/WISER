@@ -326,7 +326,13 @@ class ChannelStretchWidget(QWidget):
         return
 
     def _load_individual_stretch(self, stretch):
-        if isinstance(stretch, (StretchLinear, StretchLinearUsingNumba)):
+        if isinstance(stretch, (StretchLinear, StretchLinearUsingNumba)) and not self.has_stretch_range():
+            self.set_stretch_low(0.0)
+            self.set_stretch_high(1.0)
+            self._on_low_slider_changed()
+            self._on_high_slider_changed()
+            self.set_stretch_type(StretchType.LINEAR_STRETCH)
+        elif isinstance(stretch, (StretchLinear, StretchLinearUsingNumba)):
             # Since stretch._lower is between 0 and 1 and represents the normalized value, we have to
             # make it into the raw value (what it is in the data). But since self._stretch_low is
             # relative to the min and max bounds, we have to normalize it relative to the bounds
@@ -407,7 +413,19 @@ class ChannelStretchWidget(QWidget):
         self._norm_band_data = (data - self._min_bound) / (self._max_bound - self._min_bound)
         self._update_histogram()
 
+    def has_stretch_range(self):
+        """
+        Returns True when the band's minimum and maximum values are finite and
+        differ.  A constant band normalizes to a flat 0 and a band with no
+        finite value has no data to stretch, so neither has a range for linear
+        stretch bounds; its linear stretch is the identity on [0, 1] and its
+        stretch controls are disabled.  Requires a band set with set_band().
+        """
+        band_min, band_max = self.get_band_min_max()
+        return bool(np.isfinite(band_min) and np.isfinite(band_max) and band_max > band_min)
+
     def enable_stretch_ui(self, enabled):
+        enabled = enabled and self.has_stretch_range()
         for w in [
             self._ui.slider_stretch_low,
             self._ui.slider_stretch_high,
@@ -493,6 +511,12 @@ class ChannelStretchWidget(QWidget):
         return (self._histogram_bins, self._histogram_edges)
 
     def set_linear_stretch_pct(self, percent):
+        if not self.has_stretch_range():
+            self.set_stretch_type(StretchType.LINEAR_STRETCH)
+            self.set_stretch_low(0.0)
+            self.set_stretch_high(1.0)
+            return
+
         # Based on the current histogram, figure out where the
         (idx_low, idx_high) = hist_limits_for_pct(self._histogram_bins, self._histogram_edges, percent)
 
@@ -1070,10 +1094,13 @@ class StretchBuilderDialog(QDialog):
             (band_min, band_max) = channel.get_band_min_max()
             (band_stretch_low, band_stretch_high) = channel.get_band_stretch_bounds()
 
-            # TODO: (Joshua): Get rid of this
-            range = band_max - band_min
-            low = (band_stretch_low - band_min) / range
-            high = (band_stretch_high - band_min) / range
+            if channel.has_stretch_range():
+                # TODO: (Joshua): Get rid of this
+                range = band_max - band_min
+                low = (band_stretch_low - band_min) / range
+                high = (band_stretch_high - band_min) / range
+            else:
+                (low, high) = (0.0, 1.0)
 
             stretch = self._get_channel_stretch_type(channel, stretch_type)(low, high)
 

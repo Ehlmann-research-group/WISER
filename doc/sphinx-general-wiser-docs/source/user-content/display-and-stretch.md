@@ -178,6 +178,12 @@ In RGB mode all three channels use the **same stretch type**: you cannot mix a
 linear red channel with an equalized green one. The *parameters* of each
 channel are independent.
 
+A band with no range to stretch, because every pixel holds the same value or
+no pixel holds a finite value, is left unstretched under a linear stretch and
+displays as it does with no stretch, at the bottom of its channel. Its
+**Stretch Low** and **Stretch High** controls are disabled, and the other
+channels stretch as usual.
+
 ```{admonition} A known rough edge
 :class: warning
 Applying a stretch and then changing the same view between **Grayscale** and
