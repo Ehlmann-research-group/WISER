@@ -95,6 +95,15 @@ class TestNetCDFScaling(_PackedNetCDFFixture, unittest.TestCase):
         self.assertEqual(arr.dtype, np.float32)
         np.testing.assert_allclose(np.asarray(arr), self._expected(1), rtol=1e-6)
 
+    def test_cached_band_reads_back_identically(self):
+        impl = self._open("rrs").get_impl()
+        first = impl.get_band_data(1)
+        second = impl.get_band_data(1)
+
+        self.assertEqual(list(impl._band_cache), [1])
+        np.testing.assert_array_equal(second, first)
+        np.testing.assert_allclose(second, self._expected(1), rtol=1e-6)
+
     def test_data_ignore_value_is_reported_in_physical_units(self):
         ds = self._open("rrs")
         expected = float(np.float32(np.float32(FILL) * np.float32(SCALE)) + np.float32(OFFSET))

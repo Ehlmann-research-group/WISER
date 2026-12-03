@@ -193,6 +193,7 @@ def _write_swath_file(
     fill=True,
     lat_name="lat",
     geotransform=True,
+    scale_factor=None,
 ):
     with nc.Dataset(path, "w") as ds:
         if geotransform:
@@ -210,6 +211,8 @@ def _write_swath_file(
             "reflectance", "f4", refl_dims, fill_value=np.float32(FILL) if fill else False
         )
         refl[:] = np.arange(np.prod(refl.shape), dtype="f4").reshape(refl.shape)
+        if scale_factor is not None:
+            refl.scale_factor = scale_factor
         location = ds.createGroup("location")
         for name in (lat_name, "lon"):
             location.createVariable(name, "f8", ("downtrack", "crosstrack"))[:] = 0.0
@@ -357,3 +360,103 @@ def test_chunked_multi_band_read_matches_netcdf(raw, monkeypatch):
 
     np.testing.assert_array_equal(chunked.get_multiple_band_data(bands), expected)
     np.testing.assert_array_equal(chunked.get_image_data_subset(0, 0, 20, 157, 185, 7), expected)
+
+
+def _ortho_band(raw, band):
+    has_source = raw["glt_x"] != 0
+    expected = np.full(raw["glt_x"].shape, FILL, dtype=np.float32)
+    expected[has_source] = raw["reflectance"][
+        raw["glt_y"][has_source] - 1, raw["glt_x"][has_source] - 1, band
+    ]
+    return expected
+
+
+def _count_ortho_reads(impl, monkeypatch):
+    calls = []
+    read = impl._read_ortho
+
+    def counting(*args):
+        calls.append(args)
+        return read(*args)
+
+    monkeypatch.setattr(impl, "_read_ortho", counting)
+    return calls
+
+
+def test_each_band_is_decoded_once(raw, monkeypatch):
+    impl = _open(EMIT_SUBSET)
+    calls = _count_ortho_reads(impl, monkeypatch)
+
+    reads = [impl.get_band_data(0) for _ in range(3)]
+    sampled = impl.sample_band_data(0, 2)
+
+    assert len(calls) == 1
+    for arr in reads:
+        np.testing.assert_array_equal(arr, _ortho_band(raw, 0))
+    np.testing.assert_array_equal(sampled, reads[0][::2, ::2][:92, :78])
+
+
+def test_band_cache_keeps_the_most_recent_bands_within_its_cap(raw, monkeypatch):
+    impl = _open(EMIT_SUBSET)
+    cap = 185 * 157 * 4 * 5 // 2
+    monkeypatch.setattr(impl, "_BAND_CACHE_BYTES", cap)
+    calls = _count_ortho_reads(impl, monkeypatch)
+
+    last = impl.num_bands() - 1
+    for band in range(last + 1):
+        impl.get_band_data(band)
+        assert impl._band_cache_bytes <= cap
+        assert sum(a.nbytes for a in impl._band_cache.values()) == impl._band_cache_bytes
+        assert list(impl._band_cache) == list(range(max(0, band - 1), band + 1))
+    assert len(calls) == last + 1
+
+    impl.get_band_data(last)
+    assert len(calls) == last + 1
+    np.testing.assert_array_equal(impl.get_band_data(0), _ortho_band(raw, 0))
+    assert len(calls) == last + 2
+    assert list(impl._band_cache) == [last, 0]
+
+
+def test_band_larger_than_the_cap_is_returned_but_not_kept(raw, monkeypatch):
+    impl = _open(EMIT_SUBSET)
+    monkeypatch.setattr(impl, "_BAND_CACHE_BYTES", 1)
+    calls = _count_ortho_reads(impl, monkeypatch)
+
+    for _ in range(2):
+        np.testing.assert_array_equal(impl.get_band_data(5), _ortho_band(raw, 5))
+    assert len(calls) == 2
+    assert len(impl._band_cache) == 0
+    assert impl._band_cache_bytes == 0
+
+
+def test_mutating_a_returned_band_does_not_change_later_reads(raw):
+    impl = _open(EMIT_SUBSET)
+    expected = _ortho_band(raw, 7)
+
+    impl.get_band_data(7)[...] = 0
+    hit = impl.get_band_data(7)
+    np.testing.assert_array_equal(hit, expected)
+    hit[...] = 0
+    impl.sample_band_data(7, 1)[...] = 0
+    np.testing.assert_array_equal(impl.get_band_data(7), expected)
+
+
+@pytest.mark.parametrize("band", [-1, 285])
+def test_out_of_range_band_raises_and_caches_nothing(band):
+    impl = _open(EMIT_SUBSET)
+    with pytest.raises(RuntimeError, match="Illegal band"):
+        impl.get_band_data(band)
+    assert len(impl._band_cache) == 0
+    assert impl._band_cache_bytes == 0
+
+
+def test_scaled_glt_band_is_scaled_once(tmp_path):
+    path = str(tmp_path / "swath.nc")
+    _write_swath_file(path, scale_factor=2.0)
+    impl = _open(path)
+
+    band = impl.get_band_data(1)
+    assert band[0, 0] == impl.read_data_ignore_value() == 2.0 * FILL
+    assert np.all(band.flat[1:] == 2.0)
+    np.testing.assert_array_equal(impl.get_band_data(1), band)
+    np.testing.assert_array_equal(impl.sample_band_data(1, 2), band[::2, ::2][:2, :3])
