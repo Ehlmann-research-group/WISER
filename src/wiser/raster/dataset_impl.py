@@ -1468,10 +1468,42 @@ class PDS4_GDALRasterDataImpl(GDALRasterDataImpl):
         if gdal_dataset is None:
             raise ValueError(f"Unable to open PDS4 file: {path}")
 
-        return [cls(gdal_dataset)]
+        impl = cls(gdal_dataset)
+        impl._report_envi_wavelengths(path, kwargs.get("interactive", True))
+        return [impl]
 
     def __init__(self, gdal_dataset):
         super().__init__(gdal_dataset)
+
+    def _report_envi_wavelengths(self, label_path: str, interactive: bool) -> None:
+        """
+        Tell the user when this label gives no band wavelengths but an ENVI
+        header beside its data file lists them.  CRISM ATO products are like
+        this:  the label only references a separate wavelength-table product,
+        while ``<name>.hdr`` beside ``<name>.img`` carries the wavelengths, so
+        opening the ``.img`` as ENVI gives them.  The data files are the ones
+        GDAL resolves from the label's ``File_Area_Observational/File/file_name``.
+
+        Logs a warning; when ``interactive``, also shows it in a message box.
+        """
+        if any("wavelength" in info for info in self.read_band_info()):
+            return
+
+        for data_path in self.get_filepaths():
+            if os.path.abspath(data_path) == os.path.abspath(label_path):
+                continue
+            hdr_path = os.path.splitext(data_path)[0] + ".hdr"
+            if not os.path.isfile(hdr_path) or "wavelength" not in envi.load_envi_header(hdr_path):
+                continue
+
+            message = (
+                f"The PDS4 label {label_path} gives no band wavelengths, but the ENVI header "
+                f"{hdr_path} lists them.  Open {data_path} instead to plot spectra against wavelength."
+            )
+            logger.warning(message)
+            if interactive:
+                QMessageBox.information(None, "Wavelengths Available", message)
+            return
 
 
 class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
