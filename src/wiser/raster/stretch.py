@@ -505,7 +505,7 @@ class StretchHistEqualize(StretchBase):
     def __eq__(self, other):
         if not isinstance(other, type(self)):
             return False
-        return self._cdf == other._cdf and self._histo_edges == other._histo_edges
+        return np.array_equal(self._cdf, other._cdf) and np.array_equal(self._histo_edges, other._histo_edges)
 
 
 # Define the specification
