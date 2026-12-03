@@ -11,8 +11,10 @@ Tested features include:
 - Image rendering with various stretch strategies
 - Dataset switching behavior and state persistence
 """
+import gc
 import sys
 import unittest
+import weakref
 from unittest import mock
 
 import numpy as np
@@ -604,6 +606,58 @@ class TestStretchBuilderGUI(unittest.TestCase):
         count = len(applied)
         leave(channel._ui.lineedit_stretch_low)
         self.assertEqual(len(applied), count)
+
+    def test_removed_dataset_is_released_by_the_stretch_builder(self):
+        """A dataset the stretch builder was opened on is garbage-collected
+        once it is removed, without opening the builder on another dataset."""
+        dataset = self.test_model.load_dataset(np.random.default_rng(0).normal(0, 1, (3, 20, 20)))
+        self.test_model.click_stretch_linear()
+        self.test_model.close_stretch_builder()
+        dataset_ref = weakref.ref(dataset)
+        ds_id = dataset.get_id()
+        del dataset
+
+        self.test_model.app_state.remove_dataset(ds_id)
+        self.test_model.run()
+        gc.collect()
+
+        self.assertIsNone(dataset_ref())
+
+    def test_removed_dataset_is_released_by_hidden_channels(self):
+        """After the builder moves from an RGB dataset to a grayscale one, its
+        hidden green and blue channels release the RGB dataset when it is
+        removed."""
+        rgb = self.test_model.load_dataset(np.random.default_rng(0).normal(0, 1, (3, 20, 20)))
+        self.test_model.click_stretch_linear()
+        self.test_model.close_stretch_builder()
+        gray = self.test_model.load_dataset(np.random.default_rng(1).normal(0, 1, (1, 20, 20)))
+        self.test_model.set_main_view_rv((0, 0), gray.get_id())
+        self.test_model.click_stretch_linear()
+        self.test_model.close_stretch_builder()
+        dataset_ref = weakref.ref(rgb)
+        ds_id = rgb.get_id()
+        del rgb
+
+        self.test_model.app_state.remove_dataset(ds_id)
+        self.test_model.run()
+        gc.collect()
+
+        self.assertIsNone(dataset_ref())
+        self.assertEqual(self.test_model.get_channel_stretch(0).get_dataset_id(), gray.get_id())
+
+    def test_removing_another_dataset_keeps_the_stretch_builder(self):
+        """Removing a dataset the stretch builder is not showing leaves its
+        references to the dataset it is showing in place."""
+        shown = self.test_model.load_dataset(np.random.default_rng(0).normal(0, 1, (3, 20, 20)))
+        other = self.test_model.load_dataset(np.random.default_rng(1).normal(0, 1, (3, 20, 20)))
+        self.test_model.set_main_view_rv((0, 0), shown.get_id())
+        builder = self.test_model.get_stretch_builder()
+
+        self.test_model.app_state.remove_dataset(other.get_id())
+        self.test_model.run()
+
+        self.assertIs(builder._dataset, shown)
+        self.assertEqual(self.test_model.get_channel_stretch(0).get_dataset_id(), shown.get_id())
 
     def test_stretch_low_high_slider(self):
         """Test behavior of setting stretch low/high values using sliders.

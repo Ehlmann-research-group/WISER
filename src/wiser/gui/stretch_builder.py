@@ -308,6 +308,21 @@ class ChannelStretchWidget(QWidget):
         ]:
             w.setEnabled(has_range)
 
+    def release_dataset(self, ds_id: int):
+        """
+        If the band set with set_band() belongs to the data set with ID
+        ``ds_id``, drops the data set and its band data, so the channel no
+        longer keeps them alive.  set_band() must be called again before the
+        channel is used.
+        """
+        if self._dataset is None or self._dataset.get_id() != ds_id:
+            return
+        self._dataset = None
+        self._band_index = None
+        self._raw_band_data = None
+        self._raw_band_stats = None
+        self._norm_band_data = None
+
     def get_dataset_id(self):
         return self._dataset.get_id()
 
@@ -973,6 +988,9 @@ class StretchBuilderDialog(QDialog):
 
         self._app_state = app_state
 
+        # The dataset the dialog was last shown for
+        self._dataset = None
+
         self._num_active_channels = 0
 
         self._link_sliders = False
@@ -1046,6 +1064,7 @@ class StretchBuilderDialog(QDialog):
         self.setLayout(layout)
 
         self._app_state.stretch_change_cancelled.connect(self._on_stretch_change_cancelled)
+        self._app_state.dataset_removed.connect(self._on_dataset_removed)
 
     def showEvent(self, event: QShowEvent):
         # The scroll-area that contains the channels won't take up its full
@@ -1220,6 +1239,19 @@ class StretchBuilderDialog(QDialog):
         finally:
             self.blockSignals(False)
             self._enable_stretch_changed_events = events_enabled
+
+    def _on_dataset_removed(self, ds_id: int):
+        """
+        Drops the references to a removed dataset and its band data, so the
+        dataset can be freed; a hidden channel may still hold a dataset the
+        dialog was shown for earlier.  The dialog is hidden if it was showing
+        that dataset.  show() sets the references again.
+        """
+        if self._dataset is not None and self._dataset.get_id() == ds_id:
+            self.hide()
+            self._dataset = None
+        for channel in self._channel_widgets:
+            channel.release_dataset(ds_id)
 
     def _emit_stretch_changed(self, stretches):
         """
