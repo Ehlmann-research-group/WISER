@@ -646,16 +646,19 @@ class TestStretchBuilderGUI(unittest.TestCase):
         self.assertEqual(self.test_model.get_channel_stretch(0).get_dataset_id(), gray.get_id())
 
     def test_removing_another_dataset_keeps_the_stretch_builder(self):
-        """Removing a dataset the stretch builder is not showing leaves its
-        references to the dataset it is showing in place."""
+        """Removing a dataset the stretch builder is not showing leaves it open
+        on the dataset it is showing."""
         shown = self.test_model.load_dataset(np.random.default_rng(0).normal(0, 1, (3, 20, 20)))
         other = self.test_model.load_dataset(np.random.default_rng(1).normal(0, 1, (3, 20, 20)))
         self.test_model.set_main_view_rv((0, 0), shown.get_id())
         builder = self.test_model.get_stretch_builder()
 
         self.test_model.app_state.remove_dataset(other.get_id())
-        self.test_model.run()
+        # Not test_model.run(): its QApplication.quit() closes every top-level
+        # window, the builder included.
+        self.test_model.app.processEvents()
 
+        self.assertTrue(builder.isVisible())
         self.assertIs(builder._dataset, shown)
         self.assertEqual(self.test_model.get_channel_stretch(0).get_dataset_id(), shown.get_id())
 
