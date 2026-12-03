@@ -199,6 +199,11 @@ The same operation runs on a whole cube: right-click the image and choose
 ## Exporting spectra
 
 - **Right-click a spectrum ▸ Save to file...** — one spectrum as text
+- **Right-click the Collected Spectra group ▸ Save to file...** — every
+  collected spectrum, as tab-delimited wavelength/value column pairs. Where
+  spectra have different numbers of bands, the rows past the end of a shorter
+  spectrum are left blank, and **Import ASCII spectral data...** with
+  **Odd columns specify wavelength values** reads the file back unchanged
 - **ROI context menu ▸ Export all spectra in ROI...** — every pixel's spectrum
   in a region. See {doc}`Regions of Interest <regions-of-interest>`.
 - **Save Project** — collected spectra, the active spectrum and imported

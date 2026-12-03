@@ -276,6 +276,42 @@ class TestExportImportRoundTrip(unittest.TestCase):
             values = [w.to(u.um).value for w in spec.get_wavelengths()]
             np.testing.assert_allclose(values, [0.5, 0.6, 0.7])
 
+    def test_spectra_of_different_lengths_round_trip_without_fake_values(self):
+        """Issue #42: the rows past the end of a shorter spectrum are written
+        as blank fields, so re-importing recovers each spectrum's own bands
+        and adds no fake values."""
+        src = [
+            NumPyArraySpectrum(
+                np.array([0.1, 0.2, 0.3, 0.4]),
+                name="long",
+                wavelengths=[500, 600, 700, 800] * u.nm,
+            ),
+            NumPyArraySpectrum(np.array([0.5, np.nan]), name="short", wavelengths=[1000, 2000] * u.nm),
+        ]
+
+        fd, path = tempfile.mkstemp(suffix=".txt")
+        os.close(fd)
+        try:
+            export_spectrum_list(path, src)
+            with open(path) as f:
+                rows = f.read().splitlines()
+
+            imported = import_spectra_textfile(
+                path,
+                delim="\t",
+                has_header=True,
+                wavelength_cols=WavelengthCols.ODD_COLS,
+            )
+        finally:
+            os.remove(path)
+
+        self.assertEqual(rows[3:], ["700.0\t0.3\t\t", "800.0\t0.4\t\t"])
+        self.assertEqual([s.num_bands() for s in imported], [4, 2])
+        np.testing.assert_allclose(imported[0].get_spectrum(), [0.1, 0.2, 0.3, 0.4])
+        np.testing.assert_allclose(imported[1].get_spectrum(), [0.5, np.nan])
+        values = [w.to(u.nm).value for w in imported[1].get_wavelengths()]
+        np.testing.assert_allclose(values, [1000, 2000])
+
 
 if __name__ == "__main__":
     unittest.main()
