@@ -162,8 +162,8 @@ without rescanning the array.
 A netCDF variable is usually compressed, and in a full EMIT L2A granule one band
 read decompresses every chunk of its band group: about 600 MB and several
 seconds per band. The three panes and the Stretch Builder each read the display
-bands again, so before this cache, opening a granule, opening the Stretch Builder
-and applying a 2.5% stretch decoded each RGB band about ten times (#343).
+bands, so without this cache, opening a granule, opening the Stretch Builder and
+applying a 2.5% stretch decode each RGB band about ten times (#343).
 
 `NetCDF_GDALRasterDataImpl` (`src/wiser/raster/dataset_impl.py`) therefore keeps
 the bands it has decoded, in `_read_band`:

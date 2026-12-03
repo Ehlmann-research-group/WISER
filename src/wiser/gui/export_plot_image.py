@@ -63,8 +63,8 @@ class ExportPlotImageDialog(QDialog):
         self._ui.lbl_no_legend = QLabel(
             self.tr(
                 "This plot has no legend, so the exported image will not name its "
-                "spectra. To add one, cancel, choose a Legend: position in the "
-                "plot's Configure dialog, and export again."
+                "spectra. To add one, cancel, right-click the plot, choose Configure "
+                "plot..., set a Legend: position, and export again."
             ),
             parent=self,
         )

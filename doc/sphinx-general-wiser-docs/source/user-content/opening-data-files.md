@@ -133,6 +133,12 @@ If you save your session as a project, the specific sub-dataset you chose is
 recorded, so reopening the project restores exactly what you had rather than
 asking again.
 
+A NetCDF file with a single variable opens without asking. If that variable is
+packed, storing integers with a `scale_factor` and/or `add_offset`, WISER reads
+it in physical units, the same values you get when the variable is one of
+several in a file. A packing attribute that is not a single number stops the
+open with an error; see Troubleshooting below.
+
 ---
 
 ## Troubleshooting
@@ -151,9 +157,15 @@ asking again.
   names it. WISER accepts, ignoring case, `Nanometers`, `Micrometers`,
   `Microns`, `Millimeters`, `Centimeters`, `Meters`, `Angstroms`, `Wavenumber`,
   `GHz`, `MHz`, the abbreviations `nm`, `um`, `mm`, `cm` and `m`, and `µm`
-  written with either the micro sign or the Greek letter mu. `Unknown` opens
-  the file without wavelengths. Edit the header to one of these and open the
-  file again.
+  written with either the micro sign or the Greek letter mu. Edit the header to
+  one of these and open the file again. `Unknown`, in any case, is not an error:
+  the file opens without wavelengths and its bands are numbered.
+
+**"netCDF variable ... which is not a single number, so WISER cannot unpack it"**
+: The variable's `scale_factor` or `add_offset` attribute is text or an array
+  rather than one number, so WISER cannot convert the stored values to physical
+  units. Fix the attribute in the file, for example with `ncatted`, and open it
+  again.
 
 **The file opens, but as the wrong kind of data**
 : Open it again with the file type set explicitly instead of **All supported

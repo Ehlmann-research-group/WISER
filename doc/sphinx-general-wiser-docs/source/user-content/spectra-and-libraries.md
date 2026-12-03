@@ -21,8 +21,8 @@ Click any pixel in the main window or the zoom pane. A crosshair marks it and
 its spectrum is plotted.
 
 - The **x-axis** is wavelength when the dataset supplies wavelengths, band
-  number otherwise. Units follow the header: nanometers, micrometers, or
-  whatever the file declares.
+  number otherwise. Units follow the header, in any unit WISER recognizes (see
+  "Unrecognized wavelength unit" in {doc}`Opening data files <opening-data-files>`).
 - The **y-axis** is labeled with the quantity the data declares: a netCDF
   variable's `long_name` and `units` (EMIT reflectance reads "Surface
   Reflectance (unitless)"), an ENVI header's `z plot titles` y title and
@@ -120,7 +120,7 @@ absorption feature. A 400–2500 nm plot hides a 40 nm-wide band that a
 To save a figure, right-click the plot and choose **Export plot to image...**:
 EPS, PDF, PNG or SVG at 72, 100 or 300 dpi. The image is the plot as shown, so
 it names the spectra only if the plot has a legend. The legend defaults to **No
-legend**; choose a **Legend:** position in the configuration dialog before you
+legend**; choose a **Legend:** position under **Configure plot...** before you
 export. The export dialog says so when the plot has no legend.
 
 ---
