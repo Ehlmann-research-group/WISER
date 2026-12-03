@@ -1872,12 +1872,13 @@ class GeoReferencerDialog(QDialog):
         entries = snapshot["entries"]
 
         def _done(future):
+            # The exception is carried to the GUI thread so its reason can be shown there.
             try:
-                residuals = future.result()
-            except BaseException:
-                residuals = None
+                residuals, error = future.result(), None
+            except BaseException as e:
+                residuals, error = None, e
             # Deliver back to the GUI thread; a stale token is dropped in _apply_residuals.
-            self._residuals_ready.emit((token, entries, residuals))
+            self._residuals_ready.emit((token, entries, residuals, error))
 
         future = scheduler.submit_thread(
             PriorityClass.INTERACTIVE,
@@ -1892,11 +1893,11 @@ class GeoReferencerDialog(QDialog):
 
     def _apply_residuals(self, payload):
         """Install a completed residual computation on the GUI thread (unless superseded)."""
-        token, entries, residuals = payload
+        token, entries, residuals, error = payload
         if token != self._residual_signature:
             return  # superseded by a newer recompute; discard
-        if residuals is None:
-            self.set_message_text("Error computing residuals.")
+        if error is not None:
+            self.set_message_text(f"Error computing residuals: {error}")
             return
         self._apply_residuals_to_entries(entries, residuals)
 
