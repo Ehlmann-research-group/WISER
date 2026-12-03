@@ -239,6 +239,22 @@ class TestStretchBuilderGUI(unittest.TestCase):
 
         self.assertTrue(close)
 
+    def test_grayscale_min_max_bounds_survive_reopening(self):
+        """Min/max bounds applied to a grayscale band are restored when the builder is shown again."""
+        cube = np.linspace(0.0, 1.0, 3 * 5 * 4).reshape(3, 5, 4)
+        ds = self.test_model.load_dataset(cube)
+        self.test_model.main_window._on_display_bands_change(ds.get_id(), (1,), None, True)
+
+        channel = self.test_model.get_stretch_builder()._channel_widgets[0]
+        full = channel.get_min_max_bounds()
+        self.test_model.set_channel_stretch_min_max(i=0, stretch_min=0.4, stretch_max=0.6)
+        applied = channel.get_min_max_bounds()
+        self.assertNotEqual(applied, full)
+
+        self.test_model.get_stretch_builder()
+
+        self.assertEqual(channel.get_min_max_bounds(), applied)
+
     def test_apply_min_max_bounds_while_linked(self):
         """Test normalization with min/max bounds when link state is enabled.
 

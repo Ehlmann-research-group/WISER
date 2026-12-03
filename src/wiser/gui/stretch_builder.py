@@ -1574,7 +1574,7 @@ class StretchBuilderDialog(QDialog):
             self._channel_widgets[0].set_histogram_color(QColor("black"))
             self._channel_widgets[0].set_band(dataset, display_bands[0])
             # TODO(donnie):  Set existing stretch details
-            min_max = self._existing_stretch_min_max_state.get((0, dataset, display_bands[0]), None)
+            min_max = self._existing_stretch_min_max_state.get((0, dataset.get_id(), display_bands[0]), None)
             if min_max is not None:
                 self._channel_widgets[0].set_min_max_bounds(min_max[0], min_max[1])
             # We need to set this histogram and stretch low, stretch high bounds, and min & max
