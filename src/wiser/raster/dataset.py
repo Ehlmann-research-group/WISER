@@ -192,8 +192,8 @@ def finite_min_max(band: Union[np.ndarray, np.ma.masked_array]) -> Tuple[Any, An
     """
     if np.isinf(band).any():
         band = band[np.isfinite(band)]
-        if band.size == 0:
-            return (np.nan, np.nan)
+    if np.ma.count(band) == 0:
+        return (np.nan, np.nan)
     return (np.nanmin(band), np.nanmax(band))
 
 

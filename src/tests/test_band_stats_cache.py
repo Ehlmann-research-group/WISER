@@ -141,3 +141,26 @@ def test_all_inf_band_has_no_stats_range(first, value):
     getattr(ds, first)(0)
     stats = ds.get_band_stats(0)
     assert np.isnan(stats.get_min()) and np.isnan(stats.get_max())
+
+
+@pytest.mark.parametrize(
+    "band",
+    [
+        np.ma.masked_all((4, 5), dtype=np.float32),
+        np.zeros((0, 5), dtype=np.float32),
+        np.ma.masked_array(np.zeros((0, 5), dtype=np.float32)),
+    ],
+    ids=["all-masked", "empty", "empty-masked"],
+)
+def test_band_with_no_unmasked_value_has_no_range(band):
+    band_min, band_max = dsmod.finite_min_max(band)
+    assert np.isnan(band_min) and np.isnan(band_max)
+
+
+@pytest.mark.parametrize("first", ["get_band_stats", "get_band_data", "get_band_data_normalized"])
+def test_band_all_data_ignore_value_has_no_stats_range(first):
+    ds = _inf_band_dataset(-9999.0)
+    ds.set_data_ignore_value(-9999.0)
+    getattr(ds, first)(0)
+    stats = ds.get_band_stats(0)
+    assert np.isnan(stats.get_min()) and np.isnan(stats.get_max())
