@@ -2,11 +2,11 @@ Install WISER
 =============
 
 Installing WISER takes three steps: pick the right file for your computer,
-install it, and check that the version is the one you expected. Each release is
-published on the
+install it, and check that the version is the one you expected. Download from
+the release marked **Latest** on the
 `WISER Releases page <https://github.com/Ehlmann-research-group/WISER/releases>`_.
-If your instructor named a specific release, use that one; otherwise use the
-release marked **Latest**.
+The installers are also listed at
+`lasp.colorado.edu/ehlmann-lab/wiser/ <https://lasp.colorado.edu/ehlmann-lab/wiser/>`_.
 
 Before you start
 ----------------
@@ -64,9 +64,9 @@ Which file to download
 ^^^^^^^^^^^^^^^^^^^^^^
 
 Open the `Releases page <https://github.com/Ehlmann-research-group/WISER/releases>`_,
-find the release, and scroll to its **Assets** list. Each file name states the
-platform and processor it is for, with ``<version>`` replaced by the release
-number (for example ``3.1b0``):
+find the release marked **Latest**, and scroll to its **Assets** list. Each file
+name states the platform and processor it is for, with ``<version>`` replaced by
+the release number (for example ``3.1.0``):
 
 .. list-table::
    :header-rows: 1
@@ -166,11 +166,11 @@ Open the About dialog and check that the version is the release you
 downloaded:
 
 - **macOS:** **WISER** menu > **About WISER**
-- **Windows:** **Help** > **About WISER**
+- **Windows and Linux:** **Help** > **About WISER**
 
-The dialog shows ``Version:`` followed by the release number. On Linux the
-About dialog is not yet on a menu; the version is in the name of the file you
-downloaded.
+The dialog shows ``Version:`` followed by the release number. Linux builds
+before 3.1.0 have no About entry on the Help menu; for those, the version is in
+the name of the file you downloaded.
 
 .. note:: Screenshot to add: the About WISER dialog showing the class release
    version.
