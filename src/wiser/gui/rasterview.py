@@ -877,14 +877,16 @@ class RasterView(QWidget):
             if self._display_bands[2] != display_bands[2]:
                 changed |= ImageColors.BLUE
 
-        # A channel whose band is unchanged is still regenerated when its stretch changes.
+        # A channel whose band is unchanged is still regenerated when its stretch
+        # changes.  Stretches compare by identity: the numba stretch classes
+        # cannot be compared by value.
         new_stretches = stretches if stretches is not None else [None] * len(display_bands)
         if len(self._stretches) != len(new_stretches):
             changed = ImageColors.RGB
         else:
             channels = (ImageColors.RED, ImageColors.GREEN, ImageColors.BLUE)
             for color, old, new in zip(channels, self._stretches, new_stretches):
-                if old != new:
+                if old is not new:
                     changed |= color
 
         self._track_render()

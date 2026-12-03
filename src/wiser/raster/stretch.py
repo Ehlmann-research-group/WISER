@@ -205,10 +205,9 @@ class StretchBaseUsingNumba:
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        # Kept so numba's on-disk caches, which record each jitclass's method
-        # names, stay loadable; numba_jitclass_wrapper gives instances
-        # nonjit_class.__eq__, run in Python.
-        raise NotImplementedError
+        if not isinstance(other, type(self)):
+            return False
+        return self._name == other._name
 
 
 class StretchLinear(StretchBase):
@@ -379,14 +378,26 @@ class StretchLinearUsingNumba:
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        # Kept so numba's on-disk caches, which record each jitclass's method
-        # names, stay loadable; numba_jitclass_wrapper gives instances
-        # nonjit_class.__eq__, run in Python.
-        raise NotImplementedError
+        if not isinstance(other, type(self)):
+            return False
+        return (
+            self._name == other._name
+            and self._lower == other._lower
+            and self._upper == other._upper
+            and self._slope == other._slope
+            and self._offset == other._offset
+        )
 
     def __ne__(self, other):
-        # See __eq__.
-        raise NotImplementedError
+        if not isinstance(other, type(self)):
+            return True
+        return (
+            self._name != other._name
+            or self._lower != other._lower
+            or self._upper != other._upper
+            or self._slope != other._slope
+            or self._offset != other._offset
+        )
 
 
 class StretchHistEqualize(StretchBase):
@@ -614,10 +625,9 @@ class StretchHistEqualizeUsingNumba:
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        # Kept so numba's on-disk caches, which record each jitclass's method
-        # names, stay loadable; numba_jitclass_wrapper gives instances
-        # nonjit_class.__eq__, run in Python.
-        raise NotImplementedError
+        if not isinstance(other, type(self)):
+            return False
+        return self._cdf == other._cdf and self._histo_edges == other._histo_edges
 
     def __str__(self):
         return "StretchHistEqualizeUsingNumba"
@@ -705,10 +715,7 @@ class StretchSquareRootUsingNumba:
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        # Kept so numba's on-disk caches, which record each jitclass's method
-        # names, stay loadable; numba_jitclass_wrapper gives instances
-        # nonjit_class.__eq__, run in Python.
-        raise NotImplementedError
+        return self._name == other._name
 
 
 class StretchLog2(StretchBase):
@@ -800,10 +807,7 @@ class StretchLog2UsingNumba:
         return hash(self.get_hash_tuple())
 
     def __eq__(self, other):
-        # Kept so numba's on-disk caches, which record each jitclass's method
-        # names, stay loadable; numba_jitclass_wrapper gives instances
-        # nonjit_class.__eq__, run in Python.
-        raise NotImplementedError
+        return self._name == other._name
 
 
 class StretchDecorrelation(StretchBase):
@@ -924,6 +928,3 @@ class StretchComposite:
 
     def __hash__(self):
         return hash(self.get_hash_tuple())
-
-    def __eq__(self, other):
-        return type(other) is type(self) and self._first == other._first and self._second == other._second

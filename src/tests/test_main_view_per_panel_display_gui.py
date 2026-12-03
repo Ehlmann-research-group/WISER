@@ -465,8 +465,9 @@ def test_layout_change_drops_the_removed_panels_stretch(model):
 @pytest.mark.parametrize("apply_everywhere", [True, False])
 def test_band_change_keeping_an_equalized_band(model, monkeypatch, numba, apply_everywhere):
     """
-    NEW_BANDS keeps the original blue band, so the view compares that channel's
-    old and new equalize stretch when the bands change.
+    NEW_BANDS keeps the original blue band and its equalize stretch, so the view
+    decides from the old and new stretch whether to redraw that channel.  The
+    numba equalize stretch cannot be compared by value.
     """
     if numba:
         for mod in (sbmod, rvmod, rutils):
@@ -480,6 +481,18 @@ def test_band_change_keeping_an_equalized_band(model, monkeypatch, numba, apply_
     assert tuple(right.get_display_bands()) == NEW_BANDS
     blue = right.get_stretches()[2]
     assert (type(blue).__name__ == "StretchHistEqualizeUsingNumba") is numba
+    assert np.array_equal(right.get_image_data(), _expected_image(right))
+
+
+def _expected_image(rv):
+    """The image ``rv`` shows, rendered from scratch from its bands and stretches."""
+    ds = rv.get_raster_data()
+    channels = []
+    for band, stretch in zip(rv.get_display_bands(), rv.get_stretches()):
+        arr = ds.get_band_data_normalized(band)
+        data = arr.data if isinstance(arr, np.ma.masked_array) else arr
+        channels.append(rvmod.make_channel_image(data, stretch, None))
+    return rvmod.make_rgb_image(*channels)
 
 
 # --- (c) projects -----------------------------------------------------------------
