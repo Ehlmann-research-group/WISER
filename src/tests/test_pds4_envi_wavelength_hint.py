@@ -75,3 +75,14 @@ def test_no_hint_without_a_header_that_lists_wavelengths(ato_product, caplog, he
         PDS4_GDALRasterDataImpl.try_load_file(str(ato_product / f"{STEM}.xml"), interactive=False)
 
     assert _hint_records(caplog) == []
+
+
+def test_no_hint_when_the_label_has_wavelengths(ato_product, caplog, monkeypatch):
+    monkeypatch.setattr(
+        PDS4_GDALRasterDataImpl, "read_band_info", lambda self: [{"index": 0, "wavelength": 1.0}]
+    )
+
+    with caplog.at_level(logging.WARNING, logger="wiser.raster.dataset_impl"):
+        PDS4_GDALRasterDataImpl.try_load_file(str(ato_product / f"{STEM}.xml"), interactive=False)
+
+    assert _hint_records(caplog) == []

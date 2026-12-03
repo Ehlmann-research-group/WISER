@@ -120,7 +120,7 @@ class TestRasterUtils(unittest.TestCase):
         )
         tmp = tempfile.mkdtemp()
         try:
-            for i, unit in enumerate(["\u00b5m", "\u03bcm", "furlongs"]):
+            for i, unit in enumerate(["\u00b5m", "\u03bcm", "furlongs", "Unknown", "unknown"]):
                 base = os.path.join(tmp, f"units_{i}")
                 shutil.copy(src, base)
                 with open(src + ".hdr", encoding="utf-8") as f:
@@ -131,6 +131,12 @@ class TestRasterUtils(unittest.TestCase):
                     if unit == "furlongs":
                         with self.assertRaisesRegex(ValueError, "'furlongs'"):
                             RasterDataLoader().load_from_file(base + ".hdr", interactive=False)
+                    elif unit.lower() == "unknown":
+                        # ENVI's "unknown" unit:  GDAL drops it, so the bands
+                        # have no wavelengths and are numbered.
+                        ds = RasterDataLoader().load_from_file(base + ".hdr", interactive=False)[0]
+                        self.assertFalse(ds.has_wavelengths())
+                        self.assertNotIn("wavelength", ds.band_list()[0])
                     else:
                         ds = RasterDataLoader().load_from_file(base + ".hdr", interactive=False)[0]
                         self.assertEqual(ds.band_list()[0]["wavelength"].unit, u.micrometer)

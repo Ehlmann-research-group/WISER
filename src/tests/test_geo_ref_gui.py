@@ -18,6 +18,7 @@ from unittest import mock
 import os
 import shutil
 import tempfile
+import time
 
 import tests.context
 # import context
@@ -207,17 +208,15 @@ class TestGeoReferencerGUI(unittest.TestCase):
             "wiser.gui.geo_reference_dialog.compute_residuals", side_effect=RuntimeError(reason)
         ):
             dialog._recompute_residuals_async()
-            for _ in range(100):
-                self.test_model.run()
-                if dialog._ui.lbl_message.text():
-                    break
+            # Not test_model.run(): its QApplication.quit() closes every
+            # top-level window, the dialog included.  The error arrives once
+            # the scheduler's worker finishes.
+            deadline = time.monotonic() + 10
+            while not dialog._ui.lbl_message.text() and time.monotonic() < deadline:
+                self.test_model.app.processEvents()
+                time.sleep(0.01)
 
-        self.assertTrue(
-            dialog._ui.lbl_message.text().startswith(
-                "Error computing residuals: Cannot find coordinate operations"
-            ),
-            dialog._ui.lbl_message.text(),
-        )
+        self.assertEqual(dialog._ui.lbl_message.text(), f"Error computing residuals: {reason}")
 
     def test_long_message_is_shown_in_full(self):
         """A PROJ error longer than one line reaches the message line whole,
