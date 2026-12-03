@@ -474,7 +474,7 @@ class RasterPane(QWidget):
             ":/icons/add-roi.svg",
             self.tr("Add new Region of Interest"),
             self,
-            QKeySequence.ZoomIn,
+            [QKeySequence("Ctrl+Shift+R")],
         )
         self._act_create_roi.triggered.connect(self._on_create_roi)
 
