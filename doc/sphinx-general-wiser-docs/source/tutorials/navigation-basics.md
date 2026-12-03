@@ -52,6 +52,7 @@ whole image and normally has nothing to pan.
 |---|---|
 | Zoom in or out one step | **Zoom in** and **Zoom out** buttons on the toolbar |
 | Zoom with the mouse or trackpad | Hold **Ctrl** (Windows, Linux) or **Cmd** (macOS) and scroll. Scrolling up zooms in and keeps the point under the pointer in place |
+| Zoom with the keyboard | Click the image first, then press **Ctrl++** or **Ctrl+=** to zoom in and **Ctrl+-** to zoom out (**Cmd** instead of Ctrl on macOS). The keys act on the pane you last clicked: the main window (its active panel, when split) or the Zoom pane |
 | Go to an exact zoom | Choose a value from the percentage box, or type a number into it and press Enter |
 | See the whole image | **Zoom to fit** (main window only) |
 | See one image pixel per screen pixel | **Zoom to actual size** (main window only) |
@@ -72,7 +73,7 @@ actual size, Zoom to fit, percentage box), with each control labelled.
 | Pane | Zoom controls |
 |---|---|
 | **Main window** | All of the above. Each panel of a split main window has its own zoom (see [Split main window](#split-main-window)) |
-| **Zoom** | **Zoom in**, **Zoom out**, the percentage box, and Ctrl/Cmd+scroll, in whole steps from 100% to 1600%. The first time it shows an image it starts at four times the main window's zoom |
+| **Zoom** | **Zoom in**, **Zoom out**, the percentage box, Ctrl/Cmd+scroll and the zoom keys, in whole steps from 100% to 1600%. The first time it shows an image it starts at four times the main window's zoom |
 | **Context** | None. It always fits the image to the pane. Its **Fit image to window** button switches between fitting the whole image and fitting just one side, which leaves the other side scrollable. Ctrl/Cmd+scroll over it changes its size for the moment, but resizing the pane puts it back |
 | **Spectrum Plot** | No mouse zoom. To zoom in on part of a spectrum, right-click the plot, choose **Configure plot...**, tick **Manually specify X axis range** (or the Y axis one) and enter the range |
 
@@ -182,7 +183,8 @@ outlined panel. Click the panel you want first, or Ctrl/Cmd+scroll over it.
 ### "I can't zoom with my trackpad"
 
 Plain two-finger scrolling pans; it never zooms. Hold **Cmd** (macOS) or
-**Ctrl** (Windows, Linux) while you scroll. Pinching does not zoom.
+**Ctrl** (Windows, Linux) while you scroll, or click the image and use the
+zoom keys (**Cmd/Ctrl++** and **Cmd/Ctrl+-**). Pinching does not zoom.
 
 ### "Where did my PCA result go?"
 
