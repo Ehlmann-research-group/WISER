@@ -35,6 +35,7 @@ from wiser.gui.rasterview import (
 from wiser.raster.utils import normalize_ndarray_numba
 from wiser.raster.stretch import (
     StretchLinearUsingNumba,
+    StretchHistEqualize,
     StretchHistEqualizeUsingNumba,
     StretchSquareRootUsingNumba,
     StretchLog2UsingNumba,
@@ -420,15 +421,27 @@ class TestStretchBuilderGUI(unittest.TestCase):
         close = np.allclose(context_pane_rv_img_data, expected_norm_data)
         self.assertTrue(close)
 
+    def _load_rgb_with_red_band(self, band0):
+        """Loads a random RGB, whose red band is band0 unless that is None, and
+        shows it in the main view.  The green and blue bands do not depend on
+        band0."""
+        arr = np.random.default_rng(0).normal(0, 1, (3, 40, 40)).astype(np.float32)
+        if band0 is not None:
+            arr[0] = band0
+        dataset = self.test_model.load_dataset(arr)
+        self.test_model.set_main_view_rv((0, 0), dataset.get_id())
+
+    @staticmethod
+    def _green_blue(image):
+        image = np.asarray(image)
+        return np.stack([(image >> 8) & 0xFF, image & 0xFF])
+
     def _run_linear_round_trip(self, band0):
         """Full -> 2.5% linear -> reopen the builder -> full, on an RGB whose
         red band is band0.  Returns the images, whether the red channel's
         stretch controls were enabled under the linear stretch, and the
         exceptions raised from Qt slots on the way."""
-        rng = np.random.default_rng(0)
-        arr = rng.normal(0, 1, (3, 40, 40)).astype(np.float32)
-        arr[0] = band0
-        self.test_model.load_dataset(arr)
+        self._load_rgb_with_red_band(band0)
 
         raised = []
         hook = sys.excepthook
@@ -457,6 +470,10 @@ class TestStretchBuilderGUI(unittest.TestCase):
         np.testing.assert_array_equal((np.asarray(linear) >> 16) & 0xFF, (np.asarray(full) >> 16) & 0xFF)
         self.assertFalse(np.array_equal(linear, full))
         np.testing.assert_array_equal(back, full)
+
+        # Green and blue are stretched as they are beside a red band with a range.
+        _, reference, *_ = self._run_linear_round_trip(None)
+        np.testing.assert_array_equal(self._green_blue(linear), self._green_blue(reference))
 
     def test_linear_stretch_with_constant_band(self):
         self._assert_rangeless_red_band_is_left_unstretched(3.0)
@@ -500,9 +517,7 @@ class TestStretchBuilderGUI(unittest.TestCase):
         """Full -> equalize on an RGB whose red band is band0.  Returns the two
         images, the red channel's stretch and the exceptions raised from Qt
         slots on the way."""
-        arr = np.random.default_rng(0).normal(0, 1, (3, 40, 40)).astype(np.float32)
-        arr[0] = band0
-        self.test_model.load_dataset(arr)
+        self._load_rgb_with_red_band(band0)
 
         raised = []
         hook = sys.excepthook
@@ -521,17 +536,25 @@ class TestStretchBuilderGUI(unittest.TestCase):
         full, equalized, stretch, raised = self._equalize_with_red_band(band0)
 
         self.assertEqual(raised, [])
+        # An equalize stretch, so reopening the builder still selects Equalize.
+        self.assertIsInstance(stretch, (StretchHistEqualize, StretchHistEqualizeUsingNumba))
         probe = np.array([0.0, 0.25, 1.0], dtype=np.float32)
         stretch.apply(probe)
         np.testing.assert_array_equal(probe, [0.0, 0.25, 1.0])
         np.testing.assert_array_equal((np.asarray(equalized) >> 16) & 0xFF, (np.asarray(full) >> 16) & 0xFF)
         self.assertFalse(np.array_equal(equalized, full))
 
+        _, reference, _, _ = self._equalize_with_red_band(None)
+        np.testing.assert_array_equal(self._green_blue(equalized), self._green_blue(reference))
+
     def test_equalize_stretch_with_constant_band(self):
         self._assert_equalize_leaves_red_band_unstretched(3.0)
 
     def test_equalize_stretch_with_all_nan_band(self):
         self._assert_equalize_leaves_red_band_unstretched(np.nan)
+
+    def test_equalize_stretch_with_all_inf_band(self):
+        self._assert_equalize_leaves_red_band_unstretched(np.inf)
 
     def test_linear_stretch_with_inf_dominated_band(self):
         """A band that is mostly +/-inf stretches over its finite values."""
@@ -628,13 +651,15 @@ class TestStretchBuilderGUI(unittest.TestCase):
             ledit.clear()
             QTest.keyClicks(ledit, f"{band_min + fraction * (band_max - band_min):.6f}")
 
-        # The sliders have 200 steps, and a typed value lands on the nearest one.
-        type_value(channel._ui.lineedit_stretch_low, 0.25)
+        # The sliders have 200 steps, and a typed value lands on the nearest
+        # one:  0.2534 and 0.7534 are 50.68 and 150.68 steps, so they round up
+        # to steps 51 and 151 where truncating would give 50 and 150.
+        type_value(channel._ui.lineedit_stretch_low, 0.2534)
         leave(channel._ui.lineedit_stretch_low)
-        type_value(channel._ui.lineedit_stretch_high, 0.75)
+        type_value(channel._ui.lineedit_stretch_high, 0.7534)
         leave(channel._ui.lineedit_stretch_high)
-        self.assertEqual(channel.get_stretch_low(), 0.25)
-        self.assertEqual(channel.get_stretch_high(), 0.75)
+        self.assertEqual(channel.get_stretch_low(), 51 / 200)
+        self.assertEqual(channel.get_stretch_high(), 151 / 200)
 
         type_value(channel._ui.lineedit_stretch_low, 0.5)
         QTest.keyClick(channel._ui.lineedit_stretch_low, Qt.Key_Enter)

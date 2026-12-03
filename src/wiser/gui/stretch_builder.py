@@ -356,22 +356,20 @@ class ChannelStretchWidget(QWidget):
         return
 
     def _load_individual_stretch(self, stretch):
-        if isinstance(stretch, (StretchLinear, StretchLinearUsingNumba)) and not self.has_stretch_range():
-            self.set_stretch_low(0.0)
-            self.set_stretch_high(1.0)
-            self._on_low_slider_changed()
-            self._on_high_slider_changed()
-            self.set_stretch_type(StretchType.LINEAR_STRETCH)
-        elif isinstance(stretch, (StretchLinear, StretchLinearUsingNumba)):
-            # Since stretch._lower is between 0 and 1 and represents the normalized value, we have to
-            # make it into the raw value (what it is in the data). But since self._stretch_low is
-            # relative to the min and max bounds, we have to normalize it relative to the bounds
-            self.set_stretch_low(
-                self.bounded_value_to_normalize_bounded(self.norm_to_raw_value(stretch._lower))
-            )
-            self.set_stretch_high(
-                self.bounded_value_to_normalize_bounded(self.norm_to_raw_value(stretch._upper))
-            )
+        if isinstance(stretch, (StretchLinear, StretchLinearUsingNumba)):
+            if self.has_stretch_range():
+                # Since stretch._lower is between 0 and 1 and represents the normalized value, we have to
+                # make it into the raw value (what it is in the data). But since self._stretch_low is
+                # relative to the min and max bounds, we have to normalize it relative to the bounds
+                self.set_stretch_low(
+                    self.bounded_value_to_normalize_bounded(self.norm_to_raw_value(stretch._lower))
+                )
+                self.set_stretch_high(
+                    self.bounded_value_to_normalize_bounded(self.norm_to_raw_value(stretch._upper))
+                )
+            else:
+                self.set_stretch_low(0.0)
+                self.set_stretch_high(1.0)
             self._on_low_slider_changed()
             self._on_high_slider_changed()
             self.set_stretch_type(StretchType.LINEAR_STRETCH)
@@ -585,13 +583,12 @@ class ChannelStretchWidget(QWidget):
             ("Maximum", self._ui.lineedit_max_bound),
         ):
             try:
-                value = float(ledit.text())
+                bounds.append(float(ledit.text()))
             except ValueError:
-                value = None
-            if value is None or not np.isfinite(value):
+                bounds.append(np.nan)
+            if not np.isfinite(bounds[-1]):
                 self._report_invalid_bounds(f"{name} is not a finite number")
                 return
-            bounds.append(value)
 
         if bounds[0] >= bounds[1]:
             self._report_invalid_bounds("Minimum value must be less than the Maximum value")
@@ -747,35 +744,65 @@ class ChannelStretchWidget(QWidget):
         if not self._high_slider_is_sliding:
             self._on_high_slider_changed()
 
-    @staticmethod
-    def _ledit_value(text, *shown_values):
+    def _stretch_from_text(self, text, high):
         """
-        Parses a stretch line edit's text.  The line edits show values to 6
-        decimal places, so text that reads the same as one of *shown_values*
-        at that precision is taken to mean that value exactly; otherwise a
-        bound shown rounded below the band minimum, or above the maximum,
-        would fail validation against itself.  Raises ValueError if *text* is
-        not a float.
+        Parses the Stretch High (``high``) or Stretch Low line edit's text.
+        The line edits show values to 6 decimal places, so text that reads the
+        same at that precision as the bound on its side or the other stretch
+        endpoint is taken to mean that value exactly; otherwise a bound shown
+        rounded below the band minimum, or above the maximum, would fail
+        validation against itself.  Raises ValueError if *text* is not a float.
         """
+        if high:
+            shown_values = (self._max_bound, self.norm_to_bounded_value(self._stretch_low))
+        else:
+            shown_values = (self._min_bound, self.norm_to_bounded_value(self._stretch_high))
         value = float(text)
         for shown in shown_values:
             if f"{value:.6f}" == f"{shown:.6f}":
                 return shown
         return value
 
-    def _stretch_low_from_text(self, stretch_low_text):
-        return self._ledit_value(
-            stretch_low_text, self._min_bound, self.norm_to_bounded_value(self._stretch_high)
-        )
+    def _set_stretch_from_ledit(self, high):
+        """
+        Applies the Stretch High (``high``) or Stretch Low line edit's value,
+        after reporting it if it is not valid.  Text that still reads as the
+        applied value applies nothing, so leaving a field after Enter does not
+        apply it again.
+        """
+        if high:
+            ledit, stretch, validate = (
+                self._ui.lineedit_stretch_high,
+                self._stretch_high,
+                self.validate_stretch_high_string,
+            )
+        else:
+            ledit, stretch, validate = (
+                self._ui.lineedit_stretch_low,
+                self._stretch_low,
+                self.validate_stretch_low_string,
+            )
+        text = ledit.text()
+        if text == f"{self.norm_to_bounded_value(stretch):.6f}" or not validate(text):
+            return
 
-    def _stretch_high_from_text(self, stretch_high_text):
-        return self._ledit_value(
-            stretch_high_text, self._max_bound, self.norm_to_bounded_value(self._stretch_low)
-        )
+        value = self.bounded_value_to_normalize_bounded(self._stretch_from_text(text, high))
+        if high:
+            self.set_stretch_high(value)
+            self._on_high_slider_changed()
+        else:
+            self.set_stretch_low(value)
+            self._on_low_slider_changed()
+
+    def _set_stretch_low_from_ledit(self):
+        self._set_stretch_from_ledit(high=False)
+
+    def _set_stretch_high_from_ledit(self):
+        self._set_stretch_from_ledit(high=True)
 
     def validate_stretch_low_string(self, stretch_low_text):
         try:
-            stretch_low_value = self._stretch_low_from_text(stretch_low_text)
+            stretch_low_value = self._stretch_from_text(stretch_low_text, high=False)
         except ValueError:
             self._ui.lineedit_stretch_low.clearFocus()
             QMessageBox.critical(
@@ -808,27 +835,9 @@ class ChannelStretchWidget(QWidget):
 
         return True
 
-    def _set_stretch_low_from_ledit(self):
-        # Get the text in the self._ui.lineedit_stretch_low
-        stretch_low_text = self._ui.lineedit_stretch_low.text()
-
-        # Text still showing the applied value has nothing to apply.
-        if stretch_low_text == f"{self.norm_to_bounded_value(self._stretch_low):.6f}":
-            return
-
-        # Check to make sure the string is valid
-        is_stretch_low_valid = self.validate_stretch_low_string(stretch_low_text)
-
-        if not is_stretch_low_valid:
-            return
-
-        stretch_low_value = self._stretch_low_from_text(stretch_low_text)
-        self.set_stretch_low(self.bounded_value_to_normalize_bounded(stretch_low_value))
-        self._on_low_slider_changed()
-
     def validate_stretch_high_string(self, stretch_high_text):
         try:
-            stretch_high_value = self._stretch_high_from_text(stretch_high_text)
+            stretch_high_value = self._stretch_from_text(stretch_high_text, high=True)
         except ValueError:
             self._ui.lineedit_stretch_high.clearFocus()
             QMessageBox.critical(
@@ -860,23 +869,6 @@ class ChannelStretchWidget(QWidget):
             return False
 
         return True
-
-    def _set_stretch_high_from_ledit(self):
-        stretch_high_text = self._ui.lineedit_stretch_high.text()
-
-        # Text still showing the applied value has nothing to apply.
-        if stretch_high_text == f"{self.norm_to_bounded_value(self._stretch_high):.6f}":
-            return
-
-        # Check to make sure the string is valid
-        is_stretch_high_valid = self.validate_stretch_high_string(stretch_high_text)
-
-        if not is_stretch_high_valid:
-            return
-
-        stretch_high_value = self._stretch_high_from_text(stretch_high_text)
-        self.set_stretch_high(self.bounded_value_to_normalize_bounded(stretch_high_value))
-        self._on_high_slider_changed()
 
     def eventFilter(self, obj: QObject, event: QEvent):
         if obj == self._ui.lineedit_stretch_low and event.type() == QEvent.KeyPress:
@@ -1168,7 +1160,12 @@ class StretchBuilderDialog(QDialog):
 
         stretch_type = self._stretch_config.get_stretch_type()
 
-        if stretch_type == StretchType.LINEAR_STRETCH:
+        if stretch_type in (StretchType.LINEAR_STRETCH, StretchType.EQUALIZE_STRETCH) and (
+            not channel.has_stretch_range()
+        ):
+            stretch = self._identity_stretch(channel, stretch_type)
+
+        elif stretch_type == StretchType.LINEAR_STRETCH:
             # To make a linear stretch object, we need to configure the object
             # with the low and high stretch boundaries in the [0, 1] range;
             # these will correspond to the normalized band data at time of
@@ -1182,24 +1179,15 @@ class StretchBuilderDialog(QDialog):
             (band_min, band_max) = channel.get_band_min_max()
             (band_stretch_low, band_stretch_high) = channel.get_band_stretch_bounds()
 
-            if channel.has_stretch_range():
-                # TODO: (Joshua): Get rid of this
-                range = band_max - band_min
-                low = (band_stretch_low - band_min) / range
-                high = (band_stretch_high - band_min) / range
-            else:
-                (low, high) = (0.0, 1.0)
+            # TODO: (Joshua): Get rid of this
+            range = band_max - band_min
+            low = (band_stretch_low - band_min) / range
+            high = (band_stretch_high - band_min) / range
 
             stretch = self._get_channel_stretch_type(channel, stretch_type)(low, high)
 
         elif stretch_type == StretchType.EQUALIZE_STRETCH:
-            if channel.has_stretch_range():
-                bins, edges = channel.get_histogram()
-            else:
-                # Without a stretch range the band's histogram is a single
-                # spike or empty.  These give the CDF nodes (0, 0) and (1, 1):
-                # the identity on [0, 1].
-                bins, edges = np.array([0, 1], dtype=np.int64), np.array([0.0, 1.0, 2.0])
+            bins, edges = channel.get_histogram()
             stretch = self._get_channel_stretch_type(channel, stretch_type)(bins, edges)
 
         elif stretch_type == StretchType.DECORRELATION_STRETCH:
@@ -1228,6 +1216,20 @@ class StretchBuilderDialog(QDialog):
             assert conditioner_type == ConditionerType.NO_CONDITIONER
 
         return stretch
+
+    def _identity_stretch(self, channel: ChannelStretchWidget, stretch_type: StretchType):
+        """
+        Returns the identity on [0, 1] as a linear or equalize stretch, per
+        ``stretch_type``, for a channel whose band has no stretch range.  The
+        band's normalized data has no spread for either stretch to work from.
+        The stretch keeps ``stretch_type`` so that reopening the builder
+        selects it again.  The equalize identity is the stretch of a histogram
+        whose CDF nodes are (0, 0) and (1, 1).
+        """
+        stretch_class = self._get_channel_stretch_type(channel, stretch_type)
+        if stretch_type == StretchType.LINEAR_STRETCH:
+            return stretch_class(0.0, 1.0)
+        return stretch_class(np.array([0, 1], dtype=np.int64), np.array([0.0, 1.0, 2.0]))
 
     def get_stretches(self):
         """
