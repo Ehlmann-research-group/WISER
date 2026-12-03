@@ -111,3 +111,33 @@ def test_cache_band_stats_writes_under_band_and_ignore_value(counting_np):
     ds.cache_band_stats(_BAND, raw)
     assert set(ds._cached_band_stats) == {(_BAND, -9999.0), (_BAND, float(stats.get_min()))}
     assert counting_np.nanmin_calls == 2
+
+
+def _inf_band_dataset(band0):
+    arr = np.zeros((2, 4, 5), dtype=np.float32)
+    arr[0] = band0
+    return RasterDataLoader().dataset_from_numpy_array(arr)
+
+
+def _inf_dominated_band():
+    band = np.full((4, 5), np.inf, dtype=np.float32)
+    band[::2] = -np.inf
+    band[1, :2] = (2.0, 7.0)
+    return band
+
+
+@pytest.mark.parametrize("first", ["get_band_stats", "get_band_data", "get_band_data_normalized"])
+def test_inf_dominated_band_stats_are_its_finite_range(first):
+    ds = _inf_band_dataset(_inf_dominated_band())
+    getattr(ds, first)(0)
+    stats = ds.get_band_stats(0)
+    assert (stats.get_min(), stats.get_max()) == (2.0, 7.0)
+
+
+@pytest.mark.parametrize("first", ["get_band_stats", "get_band_data", "get_band_data_normalized"])
+@pytest.mark.parametrize("value", [np.inf, -np.inf])
+def test_all_inf_band_has_no_stats_range(first, value):
+    ds = _inf_band_dataset(value)
+    getattr(ds, first)(0)
+    stats = ds.get_band_stats(0)
+    assert np.isnan(stats.get_min()) and np.isnan(stats.get_max())

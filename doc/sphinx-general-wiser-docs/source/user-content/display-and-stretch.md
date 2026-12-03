@@ -143,7 +143,8 @@ showing that dataset with those bands.
 
 **Full Linear Stretch** — maps each band's own minimum and maximum to 0 and
 255. Usually too flat to be useful, because a single bright outlier compresses
-everything else.
+everything else. The minimum and maximum are those of the band's finite values;
+NaN and infinite pixels do not count.
 
 **Linear Stretch** — maps a range `[low, high]` you choose to 0–255, clipping
 outside it. Set the endpoints with the sliders or by typing values into

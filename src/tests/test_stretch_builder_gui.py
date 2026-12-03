@@ -418,9 +418,10 @@ class TestStretchBuilderGUI(unittest.TestCase):
         close = np.allclose(context_pane_rv_img_data, expected_norm_data)
         self.assertTrue(close)
 
-    def _run_linear_round_trip_with_rangeless_band(self, band0):
+    def _run_linear_round_trip(self, band0):
         """Full -> 2.5% linear -> reopen the builder -> full, on an RGB whose
-        red band has no finite range (issue #574).  Returns the images and the
+        red band is band0.  Returns the images, whether the red channel's
+        stretch controls were enabled under the linear stretch, and the
         exceptions raised from Qt slots on the way."""
         rng = np.random.default_rng(0)
         arr = rng.normal(0, 1, (3, 40, 40)).astype(np.float32)
@@ -437,20 +438,19 @@ class TestStretchBuilderGUI(unittest.TestCase):
             stretches = self.test_model.get_stretch_builder().get_stretches()
             linear = self.test_model.get_main_view_rv_image_data().copy()
             channel = self.test_model.get_channel_stretch(0)
+            controls_enabled = channel._ui.slider_stretch_low.isEnabled()
             self.test_model.click_stretch_full_linear()
             back = self.test_model.get_main_view_rv_image_data().copy()
         finally:
             sys.excepthook = hook
-        return full, linear, back, stretches, channel, raised
+        return full, linear, back, stretches, channel, controls_enabled, raised
 
     def _assert_rangeless_red_band_is_left_unstretched(self, band0):
-        full, linear, back, stretches, channel, raised = self._run_linear_round_trip_with_rangeless_band(
-            band0
-        )
+        full, linear, back, stretches, channel, enabled, raised = self._run_linear_round_trip(band0)
 
         self.assertEqual(raised, [])
         self.assertEqual((stretches[0].lower(), stretches[0].upper()), (0.0, 1.0))
-        self.assertFalse(channel._ui.slider_stretch_low.isEnabled())
+        self.assertFalse(enabled)
         self.assertFalse(channel._ui.lineedit_stretch_high.isEnabled())
         np.testing.assert_array_equal((np.asarray(linear) >> 16) & 0xFF, (np.asarray(full) >> 16) & 0xFF)
         self.assertFalse(np.array_equal(linear, full))
@@ -461,6 +461,23 @@ class TestStretchBuilderGUI(unittest.TestCase):
 
     def test_linear_stretch_with_all_nan_band(self):
         self._assert_rangeless_red_band_is_left_unstretched(np.nan)
+
+    def test_linear_stretch_with_all_inf_band(self):
+        self._assert_rangeless_red_band_is_left_unstretched(np.inf)
+
+    def test_linear_stretch_with_inf_dominated_band(self):
+        """A band that is mostly +/-inf stretches over its finite values."""
+        band0 = np.full((40, 40), np.inf, dtype=np.float32)
+        band0[::2] = -np.inf
+        band0[1:20:2] = np.linspace(2.0, 7.0, 400).reshape(10, 40)
+        full, linear, back, stretches, channel, enabled, raised = self._run_linear_round_trip(band0)
+
+        self.assertEqual(raised, [])
+        self.assertEqual(channel.get_band_min_max(), (2.0, 7.0))
+        self.assertTrue(enabled)
+        self.assertGreater(stretches[0].lower(), 0.0)
+        self.assertLess(stretches[0].upper(), 1.0)
+        np.testing.assert_array_equal(back, full)
 
     def test_stretch_low_ledit_accepts_the_displayed_minimum_and_errors_once(self):
         """Issue #115: the bound fields show 6 decimals, so the band minimum

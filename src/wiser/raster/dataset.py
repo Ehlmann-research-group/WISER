@@ -184,6 +184,19 @@ def reference_point_to_target_point_ds(
     return target_dataset.geo_to_pixel_coords_exact(geo_coord)
 
 
+def finite_min_max(band: Union[np.ndarray, np.ma.masked_array]) -> Tuple[Any, Any]:
+    """
+    Returns ``(min, max)`` of the finite values in ``band``; NaN, +/-inf and
+    masked elements do not count.  A band with no finite value has no range
+    and returns ``(nan, nan)``.
+    """
+    if np.isinf(band).any():
+        band = band[np.isfinite(band)]
+        if band.size == 0:
+            return (np.nan, np.nan)
+    return (np.nanmin(band), np.nanmax(band))
+
+
 class BandStats:
     """
     Represents the statistics for a given band in a data set.
@@ -1206,17 +1219,12 @@ class RasterDataSet(Serializable):
             if stats_key in self._cached_band_stats:
                 band_min = self._cached_band_stats[stats_key].get_min()
                 band_max = self._cached_band_stats[stats_key].get_max()
-            else:
-                has_inf = np.isinf(arr).any()
-
-                filtered_arr = arr
-                if has_inf:
-                    filtered_arr = arr[np.isfinite(arr)]
-
+            elif band_min is None or band_max is None:
+                (finite_min, finite_max) = finite_min_max(arr)
                 if band_min is None:
-                    band_min = np.nanmin(filtered_arr)
+                    band_min = finite_min
                 if band_max is None:
-                    band_max = np.nanmax(filtered_arr)
+                    band_max = finite_max
             stats = BandStats(band_index, band_min, band_max)
             if isinstance(arr, np.ma.masked_array):
                 mask = arr.mask
@@ -1291,13 +1299,7 @@ class RasterDataSet(Serializable):
             # which the sentinel is still present, so mask it out here.
             band = self._mask_data_ignore_value(band)
 
-            has_inf = np.isinf(band).any()
-            filtered_band = band
-            if has_inf:
-                filtered_band = band[np.isfinite(band)]
-
-            band_min = np.nanmin(filtered_band)
-            band_max = np.nanmax(filtered_band)
+            (band_min, band_max) = finite_min_max(band)
             stats = BandStats(band_index, band_min, band_max)
 
             self._cached_band_stats[stats_key] = stats
@@ -1427,8 +1429,7 @@ class RasterDataSet(Serializable):
             # get_band_data even when it was asked to skip filtering, so we
             # cannot assume ``arr`` is already masked.
             arr = self._mask_data_ignore_value(arr)
-            band_min = np.nanmin(arr)
-            band_max = np.nanmax(arr)
+            (band_min, band_max) = finite_min_max(arr)
             band_stats = BandStats(index, band_min, band_max)
             self._cached_band_stats[stats_key] = band_stats
 
