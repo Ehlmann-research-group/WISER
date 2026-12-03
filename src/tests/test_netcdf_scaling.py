@@ -410,5 +410,61 @@ class TestNetCDFScalingContract(unittest.TestCase):
         self.assertEqual(scaled_data[0], np.float32(impl.read_data_ignore_value()))
 
 
+class TestSingleVariableNetCDFScaling(unittest.TestCase):
+    """Issue #794: a file whose one data variable is packed has no subdatasets.
+
+    GDAL reports no subdatasets for it, so it does not reach the subdataset
+    path.  It must still read in physical units, and in the same row order as
+    the same variable read as a subdataset of a multi-variable file.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.mkdtemp()
+        self.raw = np.arange(ROWS * COLS, dtype="i2").reshape(ROWS, COLS) * 1000 - 10000
+        self.raw[0, 0] = FILL
+
+    def tearDown(self):
+        shutil.rmtree(self._tmp, ignore_errors=True)
+
+    def _write(self, name, *, second_variable=False, scale_factor=SCALE):
+        path = os.path.join(self._tmp, name)
+        with nc.Dataset(path, "w") as ds:
+            ds.createDimension("y", ROWS)
+            ds.createDimension("x", COLS)
+            var = ds.createVariable("rrs", "i2", ("y", "x"), fill_value=np.int16(FILL))
+            var.setncattr("scale_factor", scale_factor)
+            var.add_offset = OFFSET
+            var.set_auto_scale(False)
+            var[:] = self.raw
+            if second_variable:
+                ds.createVariable("plain", "f4", ("y", "x"))[:] = 0.25
+        return path
+
+    def test_packed_single_variable_reads_like_the_subdataset_path(self):
+        single = RasterDataLoader().load_from_file(self._write("single.nc"), interactive=False)[0]
+        multi = RasterDataSet(
+            NetCDF_GDALRasterDataImpl.try_load_file(
+                self._write("multi.nc", second_variable=True), subdataset_name="rrs", interactive=False
+            )[0]
+        )
+
+        arr = single.get_band_data(0)
+        self.assertEqual(single.get_elem_type(), np.float32)
+        self.assertAlmostEqual(single.get_data_ignore_value(), multi.get_data_ignore_value(), places=9)
+        np.testing.assert_array_equal(np.ma.getdata(arr), np.ma.getdata(multi.get_band_data(0)))
+        np.testing.assert_array_equal(np.ma.getmaskarray(arr), np.ma.getmaskarray(multi.get_band_data(0)))
+        expected = np.flipud(self.raw).astype(np.float32) * np.float32(SCALE) + np.float32(OFFSET)
+        valid = ~np.ma.getmaskarray(arr)
+        np.testing.assert_allclose(np.ma.getdata(arr)[valid], expected[valid], rtol=1e-6)
+        self.assertEqual(int(valid.sum()), ROWS * COLS - 1)
+
+    def test_packing_that_cannot_be_applied_raises(self):
+        for scale_factor in (np.array([SCALE, 2 * SCALE]), "2e-06"):
+            path = self._write(f"bad_{len(np.atleast_1d(scale_factor))}.nc", scale_factor=scale_factor)
+            with self.subTest(scale_factor=scale_factor):
+                with self.assertRaisesRegex(ValueError, "scale_factor"):
+                    NetCDF_GDALRasterDataImpl.try_load_file(path, interactive=False)
+
+
 if __name__ == "__main__":
     unittest.main()

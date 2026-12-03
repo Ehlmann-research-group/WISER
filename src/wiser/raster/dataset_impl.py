@@ -1604,14 +1604,14 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         - pull SRS/geo-transform from GDAL metadata,
         - construct NetCDF_GDALRasterDataImpl like the dialog path.
         """
-        subdatasets = gdal_dataset.GetSubDatasets()
-        assert subdatasets, "Expected subdatasets"
 
         def var_path_of(sd_name: str) -> str:
             # NETCDF:"/path/to/file":group/var  ->  group/var
             return sd_name.split(":")[-1]
 
         if not subdataset_name:
+            subdatasets = gdal_dataset.GetSubDatasets()
+            assert subdatasets, "Expected subdatasets"
             best_name, best_desc = max(
                 subdatasets,
                 key=lambda pair: cls._score_subdataset(var_path_of(pair[0]), pair[1]),
@@ -1690,10 +1690,16 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         """Open a netCDF file, choosing a subdataset where the file has them.
 
         A file with no subdatasets -- what GDAL reports for a netCDF holding a
-        single data variable -- falls back to the plain
-        :class:`GDALRasterDataImpl`, which does not apply ``scale_factor`` /
-        ``add_offset``.  A packed single-variable file therefore still reads as
-        stored counts.  See #794.
+        single data variable -- opens that variable the way a named subdataset
+        opens when it is packed, so ``scale_factor`` / ``add_offset`` apply,
+        and as the plain :class:`GDALRasterDataImpl` otherwise.
+
+        Raises
+        ------
+        ValueError
+            If a file with no subdatasets has no raster variable, or its
+            variable carries a ``scale_factor`` or ``add_offset`` that is not a
+            single number.
         """
         # Turn on exceptions when calling into GDAL
         gdal.UseExceptions()
@@ -1727,11 +1733,44 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         elif subdatasets:
             instances_list.append(cls._auto_open_elevation(gdal_dataset, netcdf_dataset))
         else:
-            return [GDALRasterDataImpl(gdal_dataset)]
+            var_name = (
+                gdal_dataset.GetRasterBand(1).GetMetadataItem("NETCDF_VARNAME")
+                if gdal_dataset.RasterCount
+                else None
+            )
+            if var_name is None:
+                raise ValueError(f"netCDF file {path} has no raster variable to open")
+            if not cls._is_packed(netcdf_dataset.variables[var_name], path):
+                return [GDALRasterDataImpl(gdal_dataset)]
+            instances_list.append(
+                cls._auto_open_elevation(gdal_dataset, netcdf_dataset, subdataset_name=var_name)
+            )
 
         # An empty list means the user cancelled the subdataset chooser;
         # load_from_file treats that as a decision, not a failure.
         return instances_list
+
+    @staticmethod
+    def _is_packed(nc_var: nc.Variable, path: str) -> bool:
+        """``True`` when *nc_var* carries ``scale_factor`` or ``add_offset``.
+
+        GDAL reads a string ``scale_factor`` as 1 and an array one as its first
+        element, so either would open as wrong values with nothing reporting it.
+
+        Raises
+        ------
+        ValueError
+            If either attribute is not a single number.
+        """
+        packing = [k for k in ("scale_factor", "add_offset") if k in nc_var.ncattrs()]
+        for key in packing:
+            value = np.asarray(nc_var.getncattr(key))
+            if value.size != 1 or not np.issubdtype(value.dtype, np.number):
+                raise ValueError(
+                    f"netCDF variable {nc_var.name!r} in {path} has {key} {nc_var.getncattr(key)!r}, "
+                    f"which is not a single number, so WISER cannot unpack it"
+                )
+        return bool(packing)
 
     def __init__(
         self,
