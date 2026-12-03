@@ -16,10 +16,13 @@ import tests.context  # noqa: F401 -- adds src/ to sys.path
 
 import wiser.gui.rasterview as rvmod
 import wiser.gui.render_progress as rpmod
-from PySide6.QtWidgets import QDialog
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QDialog, QDialogButtonBox
 from test_utils.test_model import WiserTestModel
 from wiser.gui import rasterpane as rasterpane_module
 from wiser.gui.band_chooser import BandChooserDialog
+from wiser.gui.render_progress import RenderProgress
 from wiser.raster.stretch import StretchLinear, StretchType
 
 LEFT = (0, 0)
@@ -236,3 +239,189 @@ def test_builder_reload_stretches_emits_nothing(model):
     for built in builder.get_stretches():
         # The sliders hold the bounds to their 0.005 step.
         assert np.isclose(built.lower(), 0.2, atol=0.01) and np.isclose(built.upper(), 0.7, atol=0.01)
+
+
+def _stretch_from(m, pos, click, apply_everywhere=None):
+    """
+    Open the stretch builder from main-view panel ``pos`` the way the panel's
+    toolbar does, set the scope checkbox (left as opened when ``None``), and
+    click the ``click`` control of the stretch configuration.  Returns the
+    builder and the checkbox state on opening.
+    """
+    builder = m.get_stretch_builder(pos)
+    opened = builder._cb_apply_globally.isChecked()
+    if apply_everywhere is not None:
+        builder._cb_apply_globally.setChecked(apply_everywhere)
+    getattr(builder._stretch_config._ui, click).click()
+    m.run()
+    return builder, opened
+
+
+def _stretches(m):
+    return {name: list(rv.get_stretches()) for name, rv in _panes(m).items()}
+
+
+def _shared(m, pos=LEFT):
+    bands = m.get_main_view_rv(pos).get_display_bands()
+    return m.app_state.get_stretches(m.ds.get_id(), bands)
+
+
+def test_unticked_stretch_changes_only_that_panel(model):
+    _stretch_from(model, RIGHT, "button_linear_2_5", apply_everywhere=False)
+
+    stretches = _stretches(model)
+    assert all(isinstance(s, StretchLinear) for s in stretches["right"])
+    for name in ("left", "context", "zoom"):
+        assert stretches[name] == [None, None, None], name
+    assert model.app_state.get_all_stretches() == {}
+
+
+def test_ticked_stretch_changes_the_shared_display(model):
+    _stretch_from(model, RIGHT, "button_linear_2_5", apply_everywhere=True)
+
+    shared = _shared(model)
+    assert all(isinstance(s, StretchLinear) for s in shared)
+    for name, stretches in _stretches(model).items():
+        assert all(a is b for a, b in zip(stretches, shared)), name
+
+
+def test_stretch_builder_opens_with_the_panels_scope(model):
+    assert _stretch_from(model, RIGHT, "button_linear_2_5", apply_everywhere=False)[1] is True
+    assert _stretch_from(model, RIGHT, "button_linear_5_0")[1] is False
+    assert _stretch_from(model, LEFT, "button_linear_5_0")[1] is True
+
+
+def test_stretch_builder_opens_with_the_panels_scope_in_1x1(model):
+    model.set_main_view_layout((1, 1))
+    model.run()
+    assert _stretch_from(model, LEFT, "button_linear_2_5", apply_everywhere=False)[1] is True
+    assert _stretch_from(model, LEFT, "button_linear_5_0")[1] is False
+
+    assert model.app_state.get_all_stretches() == {}
+    assert model.get_context_pane_rasterview().get_stretches() == [None, None, None]
+
+
+def test_shared_stretch_leaves_a_panel_with_its_own_stretch(model):
+    _stretch_from(model, RIGHT, "button_linear_2_5", apply_everywhere=False)
+    own = list(model.get_main_view_rv(RIGHT).get_stretches())
+    _stretch_from(model, LEFT, "rb_stretch_equalize", apply_everywhere=True)
+
+    stretches = _stretches(model)
+    assert all(a is b for a, b in zip(stretches["right"], own))
+    shared = _shared(model)
+    for name in ("left", "context", "zoom"):
+        assert all(a is b for a, b in zip(stretches[name], shared)), name
+
+
+def test_ticked_stretch_from_a_panel_with_its_own_rejoins_it(model):
+    _stretch_from(model, RIGHT, "button_linear_2_5", apply_everywhere=False)
+    _stretch_from(model, RIGHT, "rb_stretch_equalize", apply_everywhere=True)
+
+    shared = _shared(model)
+    for name, stretches in _stretches(model).items():
+        assert all(a is b for a, b in zip(stretches, shared)), name
+    assert _stretch_from(model, RIGHT, "button_linear_5_0")[1] is True
+
+
+def _display_state(m):
+    return {
+        "panes": {
+            name: (list(rv.get_stretches()), rv.get_image_data().copy()) for name, rv in _panes(m).items()
+        },
+        "shared": dict(m.app_state.get_all_stretches()),
+        "own": dict(m.main_view._panel_stretch_overrides),
+    }
+
+
+def _assert_same_display(m, before):
+    after = _display_state(m)
+    assert after["shared"].keys() == before["shared"].keys()
+    assert all(after["shared"][k] is v for k, v in before["shared"].items())
+    assert after["own"].keys() == before["own"].keys()
+    assert all(after["own"][k] is v for k, v in before["own"].items())
+    for name, (stretches, image) in before["panes"].items():
+        a_stretches, a_image = after["panes"][name]
+        assert all(a is b for a, b in zip(a_stretches, stretches)), name
+        assert np.array_equal(a_image, image), name
+
+
+@pytest.mark.parametrize("via", ["cancel", "escape"])
+@pytest.mark.parametrize("own_at_open", [False, True])
+@pytest.mark.parametrize("apply_everywhere", [True, False])
+def test_builder_cancel_restores_every_pane(model, via, own_at_open, apply_everywhere):
+    # A shared stretch, and optionally the right panel's own, before the session.
+    builder, _ = _stretch_from(model, LEFT, "button_linear_5_0", apply_everywhere=True)
+    builder.accept()
+    if own_at_open:
+        builder, _ = _stretch_from(model, RIGHT, "button_linear_2_5", apply_everywhere=False)
+        builder.accept()
+    model.run()
+    before = _display_state(model)
+
+    builder, opened = _stretch_from(model, RIGHT, "rb_stretch_equalize", apply_everywhere=apply_everywhere)
+    assert opened is (not own_at_open)
+    builder._stretch_config._ui.rb_cond_sqrt.click()
+    model.run()
+    assert _display_state(model)["panes"]["right"][0] != before["panes"]["right"][0]
+
+    if via == "cancel":
+        builder.findChild(QDialogButtonBox).button(QDialogButtonBox.Cancel).click()
+    else:
+        QTest.keyClick(builder, Qt.Key_Escape)
+    model.run()
+
+    assert not builder.isVisible()
+    _assert_same_display(model, before)
+
+
+def _cancel_at_step(monkeypatch, n):
+    """Cancel each render progress at its ``n``-th step; returns the progresses seen."""
+    seen = []
+    original = RenderProgress.step
+
+    def step(self):
+        if not seen or seen[-1][0] is not self:
+            seen.append([self, 0])
+        seen[-1][1] += 1
+        if seen[-1][1] == n:
+            self._dialog.cancel()
+        original(self)
+
+    monkeypatch.setattr(RenderProgress, "step", step)
+    return seen
+
+
+@pytest.mark.parametrize("apply_everywhere", [False, True])
+def test_render_cancel_keeps_the_panels_own_stretch(model, monkeypatch, apply_everywhere):
+    builder, _ = _stretch_from(model, RIGHT, "button_linear_2_5", apply_everywhere=False)
+    before = _display_state(model)
+    right = model.get_main_view_rv(RIGHT)
+    pixmap = right.get_unscaled_pixmap()
+    own = list(right.get_stretches())
+
+    emitted = []
+    builder.stretch_changed.connect(lambda *args: emitted.append(args))
+    seen = _cancel_at_step(monkeypatch, 3)
+    builder._cb_apply_globally.setChecked(apply_everywhere)
+    builder._stretch_config._ui.rb_stretch_equalize.click()
+    model.run()
+
+    assert len(seen) == 1 and seen[0][0].was_cancelled()
+    # Only the equalize request itself; the reload after the cancel emits nothing.
+    assert len(emitted) == 1
+    assert right.get_unscaled_pixmap() is pixmap
+    _assert_same_display(model, before)
+    # The builder shows the panel's stretch again.
+    assert builder._stretch_config.get_stretch_type() == StretchType.LINEAR_STRETCH
+    for built, expected in zip(builder.get_stretches(), own):
+        assert np.isclose(built.lower(), expected.lower(), atol=1e-6)
+        assert np.isclose(built.upper(), expected.upper(), atol=1e-6)
+
+
+def test_layout_change_drops_the_removed_panels_stretch(model):
+    builder, _ = _stretch_from(model, RIGHT, "button_linear_2_5", apply_everywhere=False)
+    model.set_main_view_layout((1, 1))
+    model.run()
+
+    assert model.main_view._panel_stretch_overrides == {}
+    assert not builder.isVisible()

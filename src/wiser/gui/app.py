@@ -298,8 +298,6 @@ class DataVisualizerApp(QMainWindow):
         self._main_view.display_bands_change.connect(self._on_display_bands_change)
         self._main_view.roi_selection_changed.connect(self._on_roi_selection_changed)
 
-        self._main_view.get_stretch_builder().stretch_changed.connect(self._on_stretch_changed)
-
         self._zoom_pane.viewport_change.connect(self._on_zoom_viewport_change)
         self._zoom_pane.click_pixel.connect(self._on_zoom_raster_pixel_select)
         self._zoom_pane.visibility_change.connect(self._on_zoom_visibility_changed)
@@ -1504,19 +1502,6 @@ class DataVisualizerApp(QMainWindow):
             # Set the "active spectrum" based on the current config and the
             # appropriate dataset
             self._update_linked_active_spectrum(ds, spectrum_ds, ds_point)
-
-    def _on_stretch_changed(self, ds_id: int, bands: Tuple, stretches: List):
-        """
-        Receive stretch-change events from the Stretch Builder and record them
-        in the application state.  Interested widgets can register for the
-        state-change events on the application state.
-        """
-
-        # print(f'Contrast stretch changed to:')
-        # for s in stretches:
-        #     print(f' * {s}')
-
-        self._app_state.set_stretches(ds_id, bands, stretches)
 
     def _on_zoom_visibility_changed(self, visible):
         """
