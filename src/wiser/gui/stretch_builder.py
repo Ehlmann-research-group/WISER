@@ -1488,8 +1488,8 @@ class StretchBuilderDialog(QDialog):
         """
         Show the dialog for ``display_bands`` of ``dataset``, loading ``stretches``,
         one per display band, with the "apply to every pane" option set to
-        ``apply_globally``.  The dataset's shared stretches for the bands are
-        recorded for :meth:`reject` to restore.
+        ``apply_globally``.  Cancelling the dialog emits no ``stretch_changed``;
+        the listener to ``rejected`` restores the stretches.
 
         Raises:
             ValueError: if ``stretches`` does not hold one entry per display band, or
@@ -1578,7 +1578,6 @@ class StretchBuilderDialog(QDialog):
         self._load_existing_stretch_state(stretches[0])
 
         self._cb_apply_globally.setChecked(apply_globally)
-        self._saved_shared_stretches = self._app_state.get_stretches(dataset.get_id(), display_bands)
 
         self._enable_stretch_changed_events = True
 
@@ -1591,15 +1590,3 @@ class StretchBuilderDialog(QDialog):
         accepted.
         """
         self.done(QDialog.Accepted)
-
-    def reject(self):
-        """
-        When the user cancels their changes in the stretch builder UI, emit the
-        dataset's shared stretches recorded when the dialog was shown, applied
-        to every pane, so that the shared display reverts.  A main-view panel's
-        own stretches are restored by the listener to ``rejected``.
-        """
-        self.stretch_changed.emit(
-            self._dataset.get_id(), self._display_bands, self._saved_shared_stretches, True
-        )
-        super().reject()

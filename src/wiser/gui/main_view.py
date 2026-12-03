@@ -18,7 +18,7 @@ from .permanent_plugins.pca_plugin import PCAPlugin
 from .plugin_utils import add_plugin_context_menu_items
 from .rasterpane import RasterPane
 from .rasterview import RasterView, linked_scale_ratio, reference_point_to_target_point_rasterview
-from .render_progress import render_progress
+from .render_progress import RenderProgress, render_progress
 from .sav_golay import SavGolayDialog
 from .scatter_plot_2D import ScatterPlot2DDialog
 from .smooth_filter import SmoothingFilterDialog, SmoothingFilterKind
@@ -62,19 +62,12 @@ class MainViewWidget(RasterPane):
         self._stretch_builder = StretchBuilderDialog(parent=self, app_state=app_state)
         self._export_image = ExportImageDialog(parent=self)
 
-        # The (bands, colormap) a panel shows a dataset with in place of the
-        # pane's, keyed by (panel position, dataset ID), and the stretch a panel
-        # shows a band with in place of the application state's, keyed by
-        # (panel position, dataset ID, band).  Kept for the session only;
-        # projects do not save them.
-        self._panel_display_overrides: Dict[Tuple[Tuple[int, int], int], Tuple[Tuple, Optional[str]]] = {}
-        self._panel_stretch_overrides: Dict[Tuple[Tuple[int, int], int, int], Any] = {}
-
-        # The panel position, dataset ID and display bands the stretch builder
-        # was last shown for, and that panel's own stretches for the dataset at
-        # that time.
-        self._stretch_builder_panel: Optional[Tuple[Tuple[int, int], int, Tuple]] = None
-        self._stretch_builder_saved_own: Dict[Tuple[Tuple[int, int], int, int], Any] = {}
+        # Set by _on_stretch_builder before the stretch builder is shown: the
+        # panel position, dataset ID and display bands it is shown for, and the
+        # dataset's shared stretches for those bands and that panel's own
+        # stretches for the dataset at that time, which a Cancel restores.
+        self._stretch_builder_panel: Tuple[Tuple[int, int], int, Tuple]
+        self._stretch_builder_opened_with: Tuple[List, Dict[Tuple[Tuple[int, int], int, int], Any]]
         self._stretch_builder.stretch_changed.connect(self._on_builder_stretch_changed)
         self._stretch_builder.rejected.connect(self._on_builder_rejected)
         self._app_state.stretch_change_cancelled.connect(self._on_stretch_change_cancelled)
@@ -337,9 +330,6 @@ class MainViewWidget(RasterPane):
         self._drop_panel_overrides(lambda pos, key_ds_id: key_ds_id == ds_id)
         super()._on_dataset_removed(ds_id)
 
-    def _panel_display(self, pos: Tuple[int, int], ds_id: int) -> Optional[Tuple[Tuple, Optional[str]]]:
-        return self._panel_display_overrides.get((pos, ds_id))
-
     def _set_local_display_bands(
         self, pos: Tuple[int, int], ds_id: int, bands: Tuple, colormap: Optional[str]
     ):
@@ -353,9 +343,6 @@ class MainViewWidget(RasterPane):
         stretches = self._panel_stretches(pos, ds_id, bands)
         self._rasterviews[pos].set_display_bands(bands, stretches=stretches, colormap=colormap)
 
-    def _join_pane_display(self, pos: Tuple[int, int], ds_id: int):
-        self._panel_display_overrides.pop((pos, ds_id), None)
-
     def _drop_panel_overrides(self, matches):
         """
         Drop the panels' own display settings whose ``(position, dataset ID)``
@@ -365,25 +352,20 @@ class MainViewWidget(RasterPane):
             for key in [k for k in overrides if matches(*k[:2])]:
                 del overrides[key]
 
-    def _panel_stretches(self, pos: Tuple[int, int], ds_id: int, bands: Tuple) -> List:
-        shared = self._app_state.get_stretches(ds_id, bands)
-        return [self._panel_stretch_overrides.get((pos, ds_id, b), s) for b, s in zip(bands, shared)]
-
     def _on_stretch_builder(self, checked=False, rasterview_pos=(0, 0)):
         """
         Show the Stretch Builder for the panel at ``rasterview_pos``, with its
         "apply to every pane" option ticked unless the panel has its own
-        stretch for a band it shows.
+        stretch for a band it shows, and record the stretches a Cancel restores.
         """
         rasterview = self.get_rasterview(rasterview_pos)
         dataset = rasterview.get_raster_data()
         ds_id = dataset.get_id()
         bands = rasterview.get_display_bands()
+        own = {k: v for k, v in self._panel_stretch_overrides.items() if k[:2] == (rasterview_pos, ds_id)}
         self._stretch_builder_panel = (rasterview_pos, ds_id, tuple(bands))
-        self._stretch_builder_saved_own = {
-            k: v for k, v in self._panel_stretch_overrides.items() if k[:2] == (rasterview_pos, ds_id)
-        }
-        has_own = any((rasterview_pos, ds_id, b) in self._panel_stretch_overrides for b in bands)
+        self._stretch_builder_opened_with = (self._app_state.get_stretches(ds_id, bands), own)
+        has_own = any((rasterview_pos, ds_id, b) in own for b in bands)
         self._stretch_builder.show(dataset, bands, rasterview.get_stretches(), apply_globally=not has_own)
 
     def _on_builder_stretch_changed(self, ds_id: int, bands: Tuple, stretches: List, apply_globally: bool):
@@ -392,8 +374,8 @@ class MainViewWidget(RasterPane):
         the application state, and the panel the builder was shown for drops
         its own stretches for ``bands``.  Otherwise it becomes that panel's own
         stretches, and only that panel re-renders.  A cancelled render puts
-        back the panel's own stretches and reloads the builder from what the
-        panel shows.
+        back the panel's own stretches (the application state restores the
+        shared ones) and reloads the builder from what the panel shows.
         """
         pos = self._stretch_builder_panel[0]
         keys = [(pos, ds_id, b) for b in bands]
@@ -404,51 +386,46 @@ class MainViewWidget(RasterPane):
             if apply_globally:
                 self._app_state.set_stretches(ds_id, bands, stretches)
             else:
-                self._panel_stretch_overrides.update(zip(keys, stretches))
+                own.update(zip(keys, stretches))
                 self._render_panel_stretches(pos, ds_id)
 
         if progress.was_cancelled():
             for key in keys:
-                self._panel_stretch_overrides.pop(key, None)
-            self._panel_stretch_overrides.update(previous)
-            if previous or not apply_globally:
-                self._stretch_builder.reload_stretches(self._panel_stretches(pos, ds_id, bands))
+                own.pop(key, None)
+            own.update(previous)
+            self._reload_stretch_builder()
 
     def _on_builder_rejected(self):
         """
-        Put back the own stretches the panel had when the Stretch Builder was
-        shown; ``StretchBuilderDialog.reject`` has already restored the shared
-        ones.
+        Put back the shared stretches and the panel's own stretches the Stretch
+        Builder was shown with, re-rendering each pane that changed once.
         """
-        pos, ds_id, _ = self._stretch_builder_panel
+        pos, ds_id, bands = self._stretch_builder_panel
+        shared, own = self._stretch_builder_opened_with
         for key in [k for k in self._panel_stretch_overrides if k[:2] == (pos, ds_id)]:
             del self._panel_stretch_overrides[key]
-        self._panel_stretch_overrides.update(self._stretch_builder_saved_own)
+        self._panel_stretch_overrides.update(own)
         with render_progress(self.tr("Applying contrast stretch..."), cancellable=False):
-            self._render_panel_stretches(pos, ds_id)
+            self._app_state.set_stretches(ds_id, bands, shared)
 
     def _on_stretch_change_cancelled(self, ds_id: int, bands: Tuple):
         """
-        After a cancelled stretch change for the dataset and bands the Stretch
-        Builder is showing, reload its controls from what its panel shows.  The
-        reload emits no ``stretch_changed``.
+        After a cancelled shared stretch change for the dataset and bands the
+        Stretch Builder is showing, reload the builder from what its panel
+        shows.  A change made inside an open render, as the builder's own
+        changes are, is reloaded by the owner of that render when it ends.
         """
-        if not self._stretch_builder.isVisible():
+        if RenderProgress.active() is not None or not self._stretch_builder.isVisible():
             return
-        pos, builder_ds_id, builder_bands = self._stretch_builder_panel
+        _, builder_ds_id, builder_bands = self._stretch_builder_panel
         if ds_id != builder_ds_id or tuple(bands) != builder_bands:
             return
-        self._stretch_builder.reload_stretches(self._panel_stretches(pos, ds_id, bands))
+        self._reload_stretch_builder()
 
-    def _render_panel_stretches(self, pos: Tuple[int, int], ds_id: int):
-        """Re-render the panel at ``pos`` with its stretches, if it still shows dataset ``ds_id``."""
-        rv = self._rasterviews.get(pos)
-        if rv is None or rv.get_raster_data() is None or rv.get_raster_data().get_id() != ds_id:
-            return
-        stretches = self._panel_stretches(pos, ds_id, rv.get_display_bands())
-        if all(new is old for new, old in zip(stretches, rv.get_stretches())):
-            return
-        rv.set_stretches(stretches)
+    def _reload_stretch_builder(self):
+        """Reload the Stretch Builder from what its panel shows; emits no ``stretch_changed``."""
+        pos, ds_id, bands = self._stretch_builder_panel
+        self._stretch_builder.reload_stretches(self._panel_stretches(pos, ds_id, bands))
 
     def _on_import_regions_of_interest(self, rasterview):
         """

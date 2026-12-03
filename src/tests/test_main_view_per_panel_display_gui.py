@@ -76,11 +76,12 @@ def _bands(m):
     return {name: tuple(rv.get_display_bands()) for name, rv in _panes(m).items()}
 
 
-def _choose_bands(m, pos, bands, apply_everywhere, colormap=None):
+def _choose_bands(m, pos, bands, apply_everywhere, colormap=None, result=QDialog.Accepted):
     """
     Open the band chooser for main-view panel ``pos``, pick ``bands`` (and, for
     one band, ``colormap``) with the scope checkbox set to ``apply_everywhere``,
-    and accept.  Returns the checkbox's ``(enabled, checked)`` state on opening.
+    and close it with ``result``.  Returns the checkbox's ``(enabled, checked)``
+    state on opening.
     """
     opened = []
 
@@ -98,7 +99,7 @@ def _choose_bands(m, pos, bands, apply_everywhere, colormap=None):
                 if colormap is not None:
                     self._ui.cbox_colormap_name.setCurrentText(colormap)
             chk.setChecked(apply_everywhere)
-            return QDialog.Accepted
+            return result
 
     with patch.object(rasterpane_module, "BandChooserDialog", ScriptedDialog):
         m.main_view._on_band_chooser(rasterview_pos=pos)
@@ -171,6 +172,16 @@ def test_unticked_colormap_changes_only_that_panel(model):
         assert panes[name].get_colormap() is None, name
 
 
+@pytest.mark.parametrize("apply_everywhere", [True, False])
+def test_rejected_band_chooser_changes_nothing(model, apply_everywhere):
+    _choose_bands(model, LEFT, NEW_BANDS, apply_everywhere=False)
+    before = (_bands(model), dict(model.main_view._panel_display_overrides))
+
+    _choose_bands(model, RIGHT, OTHER_BANDS, apply_everywhere=apply_everywhere, result=QDialog.Rejected)
+
+    assert (_bands(model), model.main_view._panel_display_overrides) == before
+
+
 def test_layout_change_drops_the_removed_panels_bands(model):
     _choose_bands(model, RIGHT, NEW_BANDS, apply_everywhere=False)
     model.set_main_view_layout((1, 1))
@@ -181,12 +192,17 @@ def test_layout_change_drops_the_removed_panels_bands(model):
     assert tuple(model.get_main_view_rv(RIGHT).get_display_bands()) == model.original
 
 
-def test_closing_the_dataset_drops_the_panels_bands(model):
+def test_closing_the_dataset_drops_the_panels_bands_and_stretches(model):
     _choose_bands(model, RIGHT, NEW_BANDS, apply_everywhere=False)
+    builder, _ = _stretch_from(model, RIGHT, "button_linear_2_5", apply_everywhere=False)
+    builder.accept()
+    assert model.main_view._panel_display_overrides and model.main_view._panel_stretch_overrides
+
     model.close_dataset(model.ds.get_id())
     model.run()
 
     assert model.main_view._panel_display_overrides == {}
+    assert model.main_view._panel_stretch_overrides == {}
 
 
 # --- (b) stretch builder --------------------------------------------------------
@@ -213,10 +229,11 @@ def test_builder_scope_option_follows_show(model):
 
 
 def test_builder_emits_its_scope(model):
-    builder = _show_builder(model, RIGHT, apply_globally=False)
+    builder = model.get_stretch_builder(RIGHT)
     emitted = []
     builder.stretch_changed.connect(lambda *args: emitted.append(args))
 
+    builder._cb_apply_globally.setChecked(False)
     builder._stretch_config._ui.button_linear_2_5.click()
     assert emitted and emitted[-1][3] is False
 
@@ -225,17 +242,16 @@ def test_builder_emits_its_scope(model):
     assert emitted[-1][3] is True
 
 
-def test_builder_reject_restores_the_shared_stretches_shown_at_open(model):
-    bands = tuple(model.get_main_view_rv(RIGHT).get_display_bands())
-    shared = model.app_state.get_stretches(model.ds.get_id(), bands)
-    panel = [StretchLinear(0.1, 0.9) for _ in bands]
+def test_builder_reject_emits_nothing(model):
+    panel = [StretchLinear(0.1, 0.9) for _ in model.original]
     builder = _show_builder(model, RIGHT, stretches=panel, apply_globally=False)
     emitted = []
     builder.stretch_changed.connect(lambda *args: emitted.append(args))
+    builder.rejected.disconnect(model.main_view._on_builder_rejected)
 
     builder.reject()
 
-    assert emitted == [(model.ds.get_id(), bands, shared, True)]
+    assert emitted == []
 
 
 def test_builder_reload_stretches_emits_nothing(model):
@@ -356,10 +372,24 @@ def _assert_same_display(m, before):
         assert np.array_equal(a_image, image), name
 
 
+def _count_renders(monkeypatch, m):
+    """Count each pane's renders from here on; returns ``{pane name: count}``."""
+    renders = dict.fromkeys(_panes(m), 0)
+    for name, rv in _panes(m).items():
+        render = rv.update_display_image
+
+        def counted(*args, _name=name, _render=render, **kwargs):
+            renders[_name] += 1
+            return _render(*args, **kwargs)
+
+        monkeypatch.setattr(rv, "update_display_image", counted)
+    return renders
+
+
 @pytest.mark.parametrize("via", ["cancel", "escape"])
 @pytest.mark.parametrize("own_at_open", [False, True])
 @pytest.mark.parametrize("apply_everywhere", [True, False])
-def test_builder_cancel_restores_every_pane(model, via, own_at_open, apply_everywhere):
+def test_builder_cancel_restores_every_pane(model, monkeypatch, via, own_at_open, apply_everywhere):
     # A shared stretch, and optionally the right panel's own, before the session.
     builder, _ = _stretch_from(model, LEFT, "button_linear_5_0", apply_everywhere=True)
     builder.accept()
@@ -374,6 +404,7 @@ def test_builder_cancel_restores_every_pane(model, via, own_at_open, apply_every
     builder._stretch_config._ui.rb_cond_sqrt.click()
     assert _display_state(model)["panes"]["right"][0] != before["panes"]["right"][0]
     assert builder.isVisible()
+    renders = _count_renders(monkeypatch, model)
 
     if via == "cancel":
         builder.findChild(QDialogButtonBox).button(QDialogButtonBox.Cancel).click()
@@ -381,6 +412,8 @@ def test_builder_cancel_restores_every_pane(model, via, own_at_open, apply_every
         QTest.keyClick(builder, Qt.Key_Escape)
 
     assert not builder.isVisible() and builder.result() == QDialog.Rejected
+    # Each pane the session changed is rendered once, the others not at all.
+    assert renders == {name: int(apply_everywhere or name == "right") for name in renders}
     model.run()
     _assert_same_display(model, before)
 
@@ -459,6 +492,20 @@ def test_layout_change_drops_the_removed_panels_stretch(model):
 
     assert not builder.isVisible() and builder.result() == QDialog.Accepted
     assert model.main_view._panel_stretch_overrides == {}
+
+
+def test_layout_change_keeps_the_builder_open_on_a_surviving_panel(model):
+    builder, _ = _stretch_from(model, RIGHT, "button_linear_2_5", apply_everywhere=False)
+    builder.accept()
+    builder, _ = _stretch_from(model, LEFT, "rb_stretch_equalize", apply_everywhere=False)
+    left_own = {k: v for k, v in model.main_view._panel_stretch_overrides.items() if k[0] == LEFT}
+    assert left_own and len(model.main_view._panel_stretch_overrides) == 2 * len(left_own)
+
+    model.set_main_view_layout((1, 1))
+
+    assert builder.isVisible()
+    assert model.main_view._panel_stretch_overrides == left_own
+    assert list(model.get_main_view_rv(LEFT).get_stretches()) == list(left_own.values())
 
 
 @pytest.mark.parametrize("numba", [False, True])
