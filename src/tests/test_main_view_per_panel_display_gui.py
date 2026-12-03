@@ -7,6 +7,11 @@ the dataset's shared display (the Context pane, the Zoom pane and every
 main-view panel without its own setting).
 """
 
+import json
+import shutil
+import zipfile
+from pathlib import Path
+from unittest import mock
 from unittest.mock import patch
 
 import numpy as np
@@ -18,12 +23,16 @@ import wiser.gui.rasterview as rvmod
 import wiser.gui.render_progress as rpmod
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QDialogButtonBox
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMessageBox
 from test_utils.test_model import WiserTestModel
 from wiser.gui import rasterpane as rasterpane_module
 from wiser.gui.band_chooser import BandChooserDialog
 from wiser.gui.render_progress import RenderProgress
+from wiser.project.persisters.stretches import stretch_to_pyrep
+from wiser.project.save_plan import resolver_for_excluded
 from wiser.raster.stretch import StretchLinear, StretchType
+
+_DATASETS = Path(__file__).resolve().parent / ".." / "test_utils" / "test_datasets"
 
 LEFT = (0, 0)
 RIGHT = (0, 1)
@@ -425,3 +434,86 @@ def test_layout_change_drops_the_removed_panels_stretch(model):
 
     assert model.main_view._panel_stretch_overrides == {}
     assert not builder.isVisible()
+
+
+# --- (c) projects -----------------------------------------------------------------
+
+
+@pytest.fixture
+def file_model(tmp_path):
+    """A 1x2 main view of a file-backed copy of an ENVI fixture, so it can be saved."""
+    for suffix in ("", ".hdr"):
+        shutil.copy(_DATASETS / f"jpl_15_40_30{suffix}", tmp_path / f"scene{suffix}")
+    m = WiserTestModel()
+    m.ds = m.load_dataset(str(tmp_path / "scene"))
+    m.set_main_view_layout((1, 2))
+    m.set_main_view_rv(LEFT, m.ds.get_id())
+    m.set_main_view_rv(RIGHT, m.ds.get_id())
+    m.run()
+    yield m
+    m.close_app()
+
+
+def _wait_for_runner(m, runner):
+    assert runner is not None
+    for _ in range(3000):
+        if getattr(runner, "_done", False):
+            break
+        QTest.qWait(20)
+    m.app.processEvents()
+    assert runner._done
+
+
+def _save_project_as(m, path):
+    dialog = mock.MagicMock()
+    dialog.exec.return_value = QDialog.Accepted
+    dialog.get_resolver.return_value = resolver_for_excluded(m.app_state, ())
+    dialog.get_excluded.return_value = set()
+    dialog.get_self_contained.return_value = False
+    with (
+        mock.patch("wiser.gui.app.SaveProjectDialog", return_value=dialog),
+        mock.patch("wiser.gui.app.QFileDialog.getSaveFileName", return_value=(str(path), "")),
+    ):
+        _wait_for_runner(m, m.main_window.on_save_project_as())
+
+
+def _open_project(m, path):
+    with (
+        mock.patch("wiser.gui.app.QMessageBox.question", return_value=QMessageBox.Yes),
+        mock.patch("wiser.gui.app.QFileDialog.getOpenFileName", return_value=(str(path), "")),
+        mock.patch("wiser.gui.app.QMessageBox.warning") as warned,
+    ):
+        _wait_for_runner(m, m.main_window.on_open_project())
+    assert not warned.called
+
+
+def test_project_saves_only_the_shared_stretches_and_reopens_shared(file_model, tmp_path):
+    m = file_model
+    builder, _ = _stretch_from(m, LEFT, "button_linear_5_0", apply_everywhere=True)
+    builder, _ = _stretch_from(m, RIGHT, "rb_stretch_equalize", apply_everywhere=False)
+    builder.accept()
+    _choose_bands(m, RIGHT, NEW_BANDS, apply_everywhere=False)
+    bands = tuple(m.get_main_view_rv(LEFT).get_display_bands())
+    shared = m.app_state.get_stretches(m.ds.get_id(), bands)
+
+    project = tmp_path / "session.wiserproj"
+    _save_project_as(m, project)
+
+    with zipfile.ZipFile(project) as bundle:
+        entries = json.loads(bundle.read("manifest.json"))["stretches"]
+    saved = {e["band_index"]: e["stretch"] for e in entries}
+    assert saved == {b: stretch_to_pyrep(s) for b, s in zip(bands, shared)}
+
+    _open_project(m, project)
+    m.run()
+
+    assert m.main_view._panel_display_overrides == {}
+    assert m.main_view._panel_stretch_overrides == {}
+    (ds,) = m.app_state.get_datasets()
+    restored = m.app_state.get_stretches(ds.get_id(), bands)
+    assert [stretch_to_pyrep(s) for s in restored] == [saved[b] for b in bands]
+    for name, rv in _panes(m).items():
+        if rv.get_raster_data() is None:
+            continue
+        assert tuple(rv.get_display_bands()) == bands, name
+        assert [stretch_to_pyrep(s) for s in rv.get_stretches()] == [saved[b] for b in bands], name
