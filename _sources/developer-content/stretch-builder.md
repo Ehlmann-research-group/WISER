@@ -143,37 +143,57 @@ enumerate the UI choices: `NO_STRETCH`, `LINEAR_STRETCH`, `EQUALIZE_STRETCH`,
 `DECORRELATION_STRETCH`; and `NO_CONDITIONER`, `SQRT_CONDITIONER`,
 `LOG_CONDITIONER`.
 
-**Lifecycle:** the dialog is shown via `show(dataset, display_bands, stretches)`.
-It loads each band's normalized data, computes (or looks up) a histogram from the
-[histogram cache](data-caching.md), and seeds the controls from any existing
+**Lifecycle:** `MainViewWidget._on_stretch_builder()` shows the dialog for one
+main-view panel via `show(dataset, display_bands, stretches, apply_globally)`.
+`stretches` are the ones the panel shows, and `apply_globally` sets the
+"Apply to every pane showing this dataset" checkbox: ticked unless the panel has
+its own stretch for a band it shows. Before showing it, `MainViewWidget` records
+which panel, dataset and bands the dialog is for, and the dataset's shared
+stretches for those bands and the panel's own stretches at that time.
+
+The dialog loads each band's normalized data, computes (or looks up) a histogram
+from the [histogram cache](data-caching.md), and seeds the controls from the
 stretches. As the user drags bounds or changes type/conditioner, it constructs
 fresh stretch objects and emits:
 
 ```python
-stretch_changed = Signal(int, tuple, list)   # (dataset_id, display_bands, stretches)
+stretch_changed = Signal(int, tuple, list, bool)
+# (dataset_id, display_bands, stretches, apply_globally)
 ```
 
+`apply_globally` is the checkbox's state at the time of the emission.
 Emissions are gated by an `_enable_stretch_changed_events` flag so that
 programmatic setup (loading existing state, linking sliders) does not fire
 spurious updates.
 
-For how `stretch_changed` reaches every `RasterView`, see the "How Changes Reach
-the Screen" section of the [Rendering Pipeline](rendering-pipeline.md).
-In short: `App` stores the stretches in `ApplicationState` (keyed per
-`(ds_id, band_index)`) and re-emits a state-level `stretch_changed`, which
-`RasterPane` turns into `RasterView.set_stretches()` calls.
+`MainViewWidget._on_builder_stretch_changed()` routes each emission (see "How
+Changes Reach the Screen" in the [Rendering Pipeline](rendering-pipeline.md)):
 
-The panes re-render under one cancellable progress dialog. If the user cancels
-it, `ApplicationState.set_stretches()` restores the previous stretches and emits
+- **Applied globally**: the panel drops its own stretches for those bands, and
+  `ApplicationState.set_stretches()` stores the stretches as the dataset's shared
+  ones (keyed per `(ds_id, band_index)`) and re-emits a state-level
+  `stretch_changed`, which each `RasterPane` turns into
+  `RasterView.set_stretches()` calls for the views whose stretches changed.
+- **Otherwise**: the stretches become the panel's own, in
+  `RasterPane._panel_stretch_overrides` keyed per `(position, ds_id, band_index)`,
+  and only that panel re-renders. `ApplicationState` is not touched.
 
-```python
-stretch_change_cancelled = Signal(int, tuple)   # (dataset_id, display_bands)
-```
+Either way the views re-render under one cancellable progress dialog. If the
+user cancels it, every view keeps its previous image, `ApplicationState`
+restores the shared stretches it had replaced (emitting
+`stretch_change_cancelled = Signal(int, tuple)`), `MainViewWidget` puts back the
+panel's own stretches, and then reloads the dialog's controls from what the
+panel shows with `reload_stretches(stretches)`. The reload runs with
+`_enable_stretch_changed_events` off and the dialog's signals blocked, so it
+emits no `stretch_changed`. A shared change made outside the dialog (for example
+a project load) that is cancelled while the dialog shows that dataset and those
+bands reloads it the same way, from `MainViewWidget._on_stretch_change_cancelled()`.
 
-When the dialog is showing that dataset and those bands, it reloads its controls
-from the restored stretches (`_on_stretch_change_cancelled`) with
-`_enable_stretch_changed_events` off and its signals blocked, so the reload emits
-no `stretch_changed`.
+Cancelling the dialog itself (Cancel or Escape) emits nothing.
+`MainViewWidget._on_builder_rejected()`, connected to `rejected`, puts back the
+panel's own stretches and the shared stretches recorded when the dialog was
+shown, and each pane whose stretches changed re-renders once. Closing the dialog
+accepts it and keeps the changes.
 
 ---
 

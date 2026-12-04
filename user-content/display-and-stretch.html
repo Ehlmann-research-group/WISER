@@ -530,15 +530,20 @@ header. Disabled when the file names none.</p></li>
 wavelengths configured in WISER’s preferences. Disabled when the dataset has
 no wavelength information, or none in the visible range.</p></li>
 </ul>
-<p><strong>Apply to every pane showing this dataset</strong>, ticked by default, applies your
-choice to the Context pane, the main window and the Zoom pane. Untick it to
-change only the pane you opened the band chooser from.</p>
+<p><strong>Apply to every pane showing this dataset</strong>, when ticked, changes the
+dataset’s shared display: the Context pane, the Zoom pane and every panel of the
+main window that has not been given its own bands. Untick it to change only the
+panel you opened the band chooser from; that panel keeps its own bands until you
+choose bands for it again with the box ticked, which returns it to the shared
+display. The box opens ticked unless the panel already has its own bands.</p>
+<p>To compare band combinations side by side, split the main window, show the same
+dataset in two panels, and choose bands for one of them with the box unticked.
+The Context and Zoom panes always show the shared display.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Bands are kept per dataset within each pane, so every panel of the main window
-that shows the same dataset always uses the same bands, whichever panel’s band
-chooser you use and whether or not the box is ticked. To compare different
-band combinations side by side, display a different dataset in each panel.</p>
+<p>A panel’s own bands and stretch last for the session only: a saved project
+keeps the shared display, and every panel starts from it when the project is
+opened again (see <a class="reference internal" href="projects.html"><span class="std std-doc">Projects</span></a>).</p>
 </div>
 <section id="colormaps">
 <h3>Colormaps<a class="headerlink" href="#colormaps" title="Link to this heading">#</a></h3>
@@ -636,8 +641,14 @@ discards it.</p>
 appears when it does. Its <strong>Cancel</strong> puts back the previous stretch in every
 view and in the stretch builder. Opening a large dataset shows the same kind of
 progress dialog, without a Cancel button.</p>
-<p>A stretch is kept per dataset and band, so it applies to every pane and panel
-showing that dataset with those bands.</p>
+<p>A stretch is kept per dataset and band. The stretch builder has the same
+<strong>Apply to every pane showing this dataset</strong> box as the band chooser: ticked,
+the stretch applies to every pane and panel showing that dataset with those
+bands, except main-window panels given their own stretch; unticked, it applies
+only to the panel you opened the stretch builder from. The box opens ticked
+unless that panel already has its own stretch for a band it shows. <strong>Cancel</strong>
+puts back both the shared stretch and the panel’s own stretch as they were when
+you opened the stretch builder.</p>
 <section id="stretch-types">
 <h3>Stretch types<a class="headerlink" href="#stretch-types" title="Link to this heading">#</a></h3>
 <p><strong>Full Linear Stretch</strong> — maps each band’s own minimum and maximum to 0 and

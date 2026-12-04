@@ -1291,6 +1291,11 @@ a <code class="docutils literal notranslate"><span class="pre">StretchBase</span
 <p>A stretch is defined by its type plus parameters (conditioner, histogram bounds,
 and low/high endpoints). When a dataset is removed, its stretches are removed too
 (<code class="docutils literal notranslate"><span class="pre">remove_dataset()</span></code> prunes <code class="docutils literal notranslate"><span class="pre">_stretches</span></code>).</p>
+<p><code class="docutils literal notranslate"><span class="pre">_stretches</span></code> is the dataset’s shared stretch. A main-window panel can be given
+its own stretch for a band (and its own bands) from the Stretch Builder or Band
+Chooser with “Apply to every pane” unticked; they are kept in the main view’s
+<code class="docutils literal notranslate"><span class="pre">RasterPane._panel_stretch_overrides</span></code> and <code class="docutils literal notranslate"><span class="pre">_panel_display_overrides</span></code>, session-only, and they
+are not written to projects (saving them is tracked in #771).</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">StretchBuilder</span></code> dialog’s working state — histogram bins/edges, raw vs.
 normalized band data, slider-link toggles — is <code class="docutils literal notranslate"><span class="pre">[EPHEMERAL]</span></code>/<code class="docutils literal notranslate"><span class="pre">[DERIVED]</span></code>: it is
 recomputed each time the dialog opens and only the committed stretch is written

@@ -117,25 +117,33 @@ conditioner/stretch composition that this detection relies on.
 ## How Changes Reach the Screen
 
 The Band Chooser and Stretch Builder are dialogs; they never touch `RasterView`
-directly. Changes flow through `ApplicationState` (the state holder) and the
-`App` class (the signal broker), then down to every `RasterView` showing the
-affected dataset. This mirrors the broker pattern described in
-[Viewport System](viewport-system.md).
+directly. A shared change flows through `ApplicationState` (the state holder),
+and for bands through the `App` class (the signal broker), then down to every
+`RasterView` showing the affected dataset; stretch changes reach
+`ApplicationState` from `MainViewWidget`, not `App`. A change for one main-view
+panel only stays in that panel's `RasterPane` and re-renders that view. This
+mirrors the broker pattern described in [Viewport System](viewport-system.md).
 
 ```{mermaid}
 sequenceDiagram
     participant SB as StretchBuilderDialog
     participant App as App (broker)
     participant AS as ApplicationState
+    participant MV as MainViewWidget
     participant RP as RasterPane
     participant RV as RasterView
 
     Note over SB,RV: Stretch changed
-    SB->>App: stretch_changed(ds_id, bands, stretches)
-    App->>AS: set_stretches(ds_id, bands, stretches)
-    AS->>RP: stretch_changed(ds_id, bands)
-    RP->>AS: get_stretches(ds_id, bands)
-    RP->>RV: set_stretches(stretches)
+    SB->>MV: stretch_changed(ds_id, bands, stretches, apply_globally)
+    alt apply_globally
+        MV->>AS: set_stretches(ds_id, bands, stretches)
+        AS->>RP: stretch_changed(ds_id, bands) to every pane
+        RP->>AS: get_stretches(ds_id, bands)
+        RP->>RV: set_stretches(stretches)
+    else this main-view panel only
+        MV->>MV: record the panel's own stretches
+        MV->>RV: set_stretches(stretches) on that panel
+    end
     RV->>RV: update_display_image()
 
     Note over SB,RV: Bands / colormap changed (global)
@@ -146,10 +154,19 @@ sequenceDiagram
     RV->>RV: update_display_image()
 ```
 
-**Stretch change path** — `StretchBuilderDialog.stretch_changed`
-→ `App._on_stretch_changed` → `ApplicationState.set_stretches` (stores the
-stretch per `(ds_id, band_index)` and re-emits `stretch_changed`)
-→ `RasterPane._on_stretch_changed` → `RasterView.set_stretches`.
+**Stretch change path** — `StretchBuilderDialog.stretch_changed(ds_id, bands,
+stretches, apply_globally)` → `MainViewWidget._on_builder_stretch_changed`.
+Applied globally, it drops the originating panel's own stretches for `bands` and
+calls `ApplicationState.set_stretches` (stores the stretch per
+`(ds_id, band_index)` and re-emits `stretch_changed`)
+→ `RasterPane._on_stretch_changed` → `RasterView.set_stretches` for every view
+whose panel stretches changed. Otherwise the stretches become that panel's own,
+keyed by `(position, ds_id, band_index)` in
+`RasterPane._panel_stretch_overrides`, and only that view re-renders;
+`ApplicationState` is not touched. Cancelling the builder emits
+nothing: `MainViewWidget` restores the shared stretches and the panel's own
+stretches recorded when it was shown. See [Stretch Builder](stretch-builder.md)
+for the render-progress Cancel.
 
 **Band/colormap change path** — `BandChooserDialog` returns from `exec_()`
 → `RasterPane._on_band_chooser` emits `display_bands_change`
@@ -198,8 +215,9 @@ What keeps that time from looking like a hang:
   under the progress; on cancel every touched view is restored, including panes
   that had already finished, the render-cache entries those renders added are
   removed, `set_stretches()` puts back the previous stretches in
-  `ApplicationState`, and its `stretch_change_cancelled` signal makes the
-  stretch builder reload its controls from them. No pane shows a partial image.
+  `ApplicationState`, and its `stretch_change_cancelled` signal makes
+  `MainViewWidget` reload the stretch builder's controls from what the panel
+  it is open for shows. No pane shows a partial image.
 - **Dataset open shows progress without Cancel.** Opening a dataset always
   displays it.
 - **A band-chooser change has no dialog.** `set_display_bands()` renders in

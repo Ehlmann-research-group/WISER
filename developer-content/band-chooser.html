@@ -898,10 +898,15 @@ itself.</p>
     <span class="n">display_bands</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span>     <span class="c1"># current bands: 1-tuple or 3-tuple</span>
     <span class="n">colormap</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">can_apply_global</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="n">apply_globally</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>  <span class="c1"># initial state of the scope checkbox</span>
     <span class="n">parent</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span>
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">RasterPane._on_band_chooser()</span></code> passes <code class="docutils literal notranslate"><span class="pre">apply_globally=False</span></code> when the panel it
+opens the dialog for has its own bands (an entry in
+<code class="docutils literal notranslate"><span class="pre">_panel_display_overrides</span></code>, below), so the checkbox opens reflecting the panel’s
+current scope.</p>
 <p>On construction the dialog:</p>
 <ul class="simple">
 <li><p>Populates the red/green/blue/gray band combo boxes from
@@ -1022,8 +1027,8 @@ with its getters and decides what to do with them.</p>
         RP-&gt;&gt;App: display_bands_change(ds_id, bands, colormap, is_global)
         App-&gt;&gt;RP: set_display_bands(ds_id, bands, colormap) on every pane
         RP-&gt;&gt;RV: set_display_bands(bands, stretches, colormap)
-    else local (this pane only)
-        RP-&gt;&gt;RV: set_display_bands(bands, colormap=colormap)
+    else local (this pane, or this main-view panel only)
+        RP-&gt;&gt;RV: set_display_bands(bands, stretches, colormap)
     end
     RV-&gt;&gt;RV: update_display_image()
     </pre><p>You’re right that the dashed return line is mostly getters — that is the whole
@@ -1057,19 +1062,27 @@ until the pane reads these values after the modal closes:</p>
 routes them (<code class="docutils literal notranslate"><span class="pre">_on_band_chooser</span></code>, <code class="docutils literal notranslate"><span class="pre">src/wiser/gui/rasterpane.py</span></code>, the
 <code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">dialog.exec_()</span> <span class="pre">==</span> <span class="pre">QDialog.Accepted:</span></code> block):</p>
 <ul class="simple">
-<li><p><strong>Global</strong> (<code class="docutils literal notranslate"><span class="pre">apply_globally()</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code>): emit
+<li><p><strong>Global</strong> (<code class="docutils literal notranslate"><span class="pre">apply_globally()</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code>): drop the originating panel’s entry
+in <code class="docutils literal notranslate"><span class="pre">_panel_display_overrides</span></code> so it uses the pane’s bands again, then emit
 <code class="docutils literal notranslate"><span class="pre">display_bands_change(ds_id,</span> <span class="pre">bands,</span> <span class="pre">colormap,</span> <span class="pre">is_global)</span></code>. <code class="docutils literal notranslate"><span class="pre">App</span></code> receives it and
 calls <code class="docutils literal notranslate"><span class="pre">set_display_bands</span></code> on every pane (context, main, zoom) so they stay in
 sync.</p></li>
-<li><p><strong>Local</strong>: call this pane’s own <code class="docutils literal notranslate"><span class="pre">set_display_bands(ds_id,</span> <span class="pre">bands,</span> <span class="pre">colormap)</span></code>
-directly, skipping the broadcast.</p></li>
+<li><p><strong>Local</strong>: call <code class="docutils literal notranslate"><span class="pre">_set_local_display_bands(pos,</span> <span class="pre">ds_id,</span> <span class="pre">bands,</span> <span class="pre">colormap)</span></code>,
+skipping the broadcast. In the base <code class="docutils literal notranslate"><span class="pre">RasterPane</span></code> this is the pane’s own
+<code class="docutils literal notranslate"><span class="pre">set_display_bands()</span></code>; <code class="docutils literal notranslate"><span class="pre">MainViewWidget</span></code> instead records the bands and colormap
+as the panel’s own in <code class="docutils literal notranslate"><span class="pre">RasterPane._panel_display_overrides</span></code>, keyed by
+<code class="docutils literal notranslate"><span class="pre">(position,</span> <span class="pre">dataset</span> <span class="pre">ID)</span></code>, and re-renders only that panel. The Context and Zoom
+panes never get entries there.</p></li>
 </ul>
-<p>Both routes converge on <code class="docutils literal notranslate"><span class="pre">RasterPane.set_display_bands(ds_id,</span> <span class="pre">bands,</span> <span class="pre">colormap)</span></code>,
-which loops over the pane’s rasterviews and, for each one showing this dataset,
-calls <code class="docutils literal notranslate"><span class="pre">RasterView.set_display_bands(bands,</span> <span class="pre">stretches,</span> <span class="pre">colormap)</span></code> — forwarding the
-exact <code class="docutils literal notranslate"><span class="pre">bands</span></code> tuple that <code class="docutils literal notranslate"><span class="pre">BandChooserDialog.get_display_bands()</span></code> returned. (The
-<code class="docutils literal notranslate"><span class="pre">stretches</span></code> are looked up from <code class="docutils literal notranslate"><span class="pre">ApplicationState</span></code> by the pane at this point so the
-view only re-renders once.)</p>
+<p><code class="docutils literal notranslate"><span class="pre">RasterPane.set_display_bands(ds_id,</span> <span class="pre">bands,</span> <span class="pre">colormap)</span></code> records the pane’s bands
+for the dataset and loops over the pane’s rasterviews; for each one showing this
+dataset whose panel has no bands of its own (no <code class="docutils literal notranslate"><span class="pre">(pos,</span> <span class="pre">ds_id)</span></code> entry in
+<code class="docutils literal notranslate"><span class="pre">_panel_display_overrides</span></code>), it calls <code class="docutils literal notranslate"><span class="pre">RasterView.set_display_bands(bands,</span> <span class="pre">stretches,</span> <span class="pre">colormap)</span></code> —
+forwarding the exact <code class="docutils literal notranslate"><span class="pre">bands</span></code> tuple that <code class="docutils literal notranslate"><span class="pre">BandChooserDialog.get_display_bands()</span></code>
+returned. (The panel’s stretches are looked up through <code class="docutils literal notranslate"><span class="pre">_panel_stretches()</span></code> at
+this point so the view only re-renders once.) A panel’s own settings are dropped
+when its dataset closes or the panel leaves the layout, and are never saved in a
+project.</p>
 <p>The same <code class="docutils literal notranslate"><span class="pre">BandChooserDialog</span></code> is reused elsewhere (e.g.
 <code class="docutils literal notranslate"><span class="pre">similarity_transform_pane.py</span></code>, <code class="docutils literal notranslate"><span class="pre">geo_reference_pane.py</span></code>, and a plugin-facing
 instance held by <code class="docutils literal notranslate"><span class="pre">ApplicationState</span></code>).</p>

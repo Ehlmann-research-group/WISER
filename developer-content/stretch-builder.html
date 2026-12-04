@@ -1051,31 +1051,52 @@ and emitting the result.</p>
 enumerate the UI choices: <code class="docutils literal notranslate"><span class="pre">NO_STRETCH</span></code>, <code class="docutils literal notranslate"><span class="pre">LINEAR_STRETCH</span></code>, <code class="docutils literal notranslate"><span class="pre">EQUALIZE_STRETCH</span></code>,
 <code class="docutils literal notranslate"><span class="pre">DECORRELATION_STRETCH</span></code>; and <code class="docutils literal notranslate"><span class="pre">NO_CONDITIONER</span></code>, <code class="docutils literal notranslate"><span class="pre">SQRT_CONDITIONER</span></code>,
 <code class="docutils literal notranslate"><span class="pre">LOG_CONDITIONER</span></code>.</p>
-<p><strong>Lifecycle:</strong> the dialog is shown via <code class="docutils literal notranslate"><span class="pre">show(dataset,</span> <span class="pre">display_bands,</span> <span class="pre">stretches)</span></code>.
-It loads each band’s normalized data, computes (or looks up) a histogram from the
-<a class="reference internal" href="data-caching.html"><span class="std std-doc">histogram cache</span></a>, and seeds the controls from any existing
+<p><strong>Lifecycle:</strong> <code class="docutils literal notranslate"><span class="pre">MainViewWidget._on_stretch_builder()</span></code> shows the dialog for one
+main-view panel via <code class="docutils literal notranslate"><span class="pre">show(dataset,</span> <span class="pre">display_bands,</span> <span class="pre">stretches,</span> <span class="pre">apply_globally)</span></code>.
+<code class="docutils literal notranslate"><span class="pre">stretches</span></code> are the ones the panel shows, and <code class="docutils literal notranslate"><span class="pre">apply_globally</span></code> sets the
+“Apply to every pane showing this dataset” checkbox: ticked unless the panel has
+its own stretch for a band it shows. Before showing it, <code class="docutils literal notranslate"><span class="pre">MainViewWidget</span></code> records
+which panel, dataset and bands the dialog is for, and the dataset’s shared
+stretches for those bands and the panel’s own stretches at that time.</p>
+<p>The dialog loads each band’s normalized data, computes (or looks up) a histogram
+from the <a class="reference internal" href="data-caching.html"><span class="std std-doc">histogram cache</span></a>, and seeds the controls from the
 stretches. As the user drags bounds or changes type/conditioner, it constructs
 fresh stretch objects and emits:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">stretch_changed</span> <span class="o">=</span> <span class="n">Signal</span><span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span>   <span class="c1"># (dataset_id, display_bands, stretches)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">stretch_changed</span> <span class="o">=</span> <span class="n">Signal</span><span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span>
+<span class="c1"># (dataset_id, display_bands, stretches, apply_globally)</span>
 </pre></div>
 </div>
-<p>Emissions are gated by an <code class="docutils literal notranslate"><span class="pre">_enable_stretch_changed_events</span></code> flag so that
+<p><code class="docutils literal notranslate"><span class="pre">apply_globally</span></code> is the checkbox’s state at the time of the emission.
+Emissions are gated by an <code class="docutils literal notranslate"><span class="pre">_enable_stretch_changed_events</span></code> flag so that
 programmatic setup (loading existing state, linking sliders) does not fire
 spurious updates.</p>
-<p>For how <code class="docutils literal notranslate"><span class="pre">stretch_changed</span></code> reaches every <code class="docutils literal notranslate"><span class="pre">RasterView</span></code>, see the “How Changes Reach
-the Screen” section of the <a class="reference internal" href="rendering-pipeline.html"><span class="std std-doc">Rendering Pipeline</span></a>.
-In short: <code class="docutils literal notranslate"><span class="pre">App</span></code> stores the stretches in <code class="docutils literal notranslate"><span class="pre">ApplicationState</span></code> (keyed per
-<code class="docutils literal notranslate"><span class="pre">(ds_id,</span> <span class="pre">band_index)</span></code>) and re-emits a state-level <code class="docutils literal notranslate"><span class="pre">stretch_changed</span></code>, which
-<code class="docutils literal notranslate"><span class="pre">RasterPane</span></code> turns into <code class="docutils literal notranslate"><span class="pre">RasterView.set_stretches()</span></code> calls.</p>
-<p>The panes re-render under one cancellable progress dialog. If the user cancels
-it, <code class="docutils literal notranslate"><span class="pre">ApplicationState.set_stretches()</span></code> restores the previous stretches and emits</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">stretch_change_cancelled</span> <span class="o">=</span> <span class="n">Signal</span><span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span>   <span class="c1"># (dataset_id, display_bands)</span>
-</pre></div>
-</div>
-<p>When the dialog is showing that dataset and those bands, it reloads its controls
-from the restored stretches (<code class="docutils literal notranslate"><span class="pre">_on_stretch_change_cancelled</span></code>) with
-<code class="docutils literal notranslate"><span class="pre">_enable_stretch_changed_events</span></code> off and its signals blocked, so the reload emits
-no <code class="docutils literal notranslate"><span class="pre">stretch_changed</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">MainViewWidget._on_builder_stretch_changed()</span></code> routes each emission (see “How
+Changes Reach the Screen” in the <a class="reference internal" href="rendering-pipeline.html"><span class="std std-doc">Rendering Pipeline</span></a>):</p>
+<ul class="simple">
+<li><p><strong>Applied globally</strong>: the panel drops its own stretches for those bands, and
+<code class="docutils literal notranslate"><span class="pre">ApplicationState.set_stretches()</span></code> stores the stretches as the dataset’s shared
+ones (keyed per <code class="docutils literal notranslate"><span class="pre">(ds_id,</span> <span class="pre">band_index)</span></code>) and re-emits a state-level
+<code class="docutils literal notranslate"><span class="pre">stretch_changed</span></code>, which each <code class="docutils literal notranslate"><span class="pre">RasterPane</span></code> turns into
+<code class="docutils literal notranslate"><span class="pre">RasterView.set_stretches()</span></code> calls for the views whose stretches changed.</p></li>
+<li><p><strong>Otherwise</strong>: the stretches become the panel’s own, in
+<code class="docutils literal notranslate"><span class="pre">RasterPane._panel_stretch_overrides</span></code> keyed per <code class="docutils literal notranslate"><span class="pre">(position,</span> <span class="pre">ds_id,</span> <span class="pre">band_index)</span></code>,
+and only that panel re-renders. <code class="docutils literal notranslate"><span class="pre">ApplicationState</span></code> is not touched.</p></li>
+</ul>
+<p>Either way the views re-render under one cancellable progress dialog. If the
+user cancels it, every view keeps its previous image, <code class="docutils literal notranslate"><span class="pre">ApplicationState</span></code>
+restores the shared stretches it had replaced (emitting
+<code class="docutils literal notranslate"><span class="pre">stretch_change_cancelled</span> <span class="pre">=</span> <span class="pre">Signal(int,</span> <span class="pre">tuple)</span></code>), <code class="docutils literal notranslate"><span class="pre">MainViewWidget</span></code> puts back the
+panel’s own stretches, and then reloads the dialog’s controls from what the
+panel shows with <code class="docutils literal notranslate"><span class="pre">reload_stretches(stretches)</span></code>. The reload runs with
+<code class="docutils literal notranslate"><span class="pre">_enable_stretch_changed_events</span></code> off and the dialog’s signals blocked, so it
+emits no <code class="docutils literal notranslate"><span class="pre">stretch_changed</span></code>. A shared change made outside the dialog (for example
+a project load) that is cancelled while the dialog shows that dataset and those
+bands reloads it the same way, from <code class="docutils literal notranslate"><span class="pre">MainViewWidget._on_stretch_change_cancelled()</span></code>.</p>
+<p>Cancelling the dialog itself (Cancel or Escape) emits nothing.
+<code class="docutils literal notranslate"><span class="pre">MainViewWidget._on_builder_rejected()</span></code>, connected to <code class="docutils literal notranslate"><span class="pre">rejected</span></code>, puts back the
+panel’s own stretches and the shared stretches recorded when the dialog was
+shown, and each pane whose stretches changed re-renders once. Closing the dialog
+accepts it and keeps the changes.</p>
 </section>
 <hr class="docutils" />
 <section id="applying-stretches-during-rendering">

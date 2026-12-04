@@ -29,15 +29,21 @@ Two shortcuts fill the bands in for you:
   wavelengths configured in WISER's preferences. Disabled when the dataset has
   no wavelength information, or none in the visible range.
 
-**Apply to every pane showing this dataset**, ticked by default, applies your
-choice to the Context pane, the main window and the Zoom pane. Untick it to
-change only the pane you opened the band chooser from.
+**Apply to every pane showing this dataset**, when ticked, changes the
+dataset's shared display: the Context pane, the Zoom pane and every panel of the
+main window that has not been given its own bands. Untick it to change only the
+panel you opened the band chooser from; that panel keeps its own bands until you
+choose bands for it again with the box ticked, which returns it to the shared
+display. The box opens ticked unless the panel already has its own bands.
+
+To compare band combinations side by side, split the main window, show the same
+dataset in two panels, and choose bands for one of them with the box unticked.
+The Context and Zoom panes always show the shared display.
 
 ```{note}
-Bands are kept per dataset within each pane, so every panel of the main window
-that shows the same dataset always uses the same bands, whichever panel's band
-chooser you use and whether or not the box is ticked. To compare different
-band combinations side by side, display a different dataset in each panel.
+A panel's own bands and stretch last for the session only: a saved project
+keeps the shared display, and every panel starts from it when the project is
+opened again (see [Projects](projects.md)).
 ```
 
 ### Colormaps
@@ -138,8 +144,14 @@ appears when it does. Its **Cancel** puts back the previous stretch in every
 view and in the stretch builder. Opening a large dataset shows the same kind of
 progress dialog, without a Cancel button.
 
-A stretch is kept per dataset and band, so it applies to every pane and panel
-showing that dataset with those bands.
+A stretch is kept per dataset and band. The stretch builder has the same
+**Apply to every pane showing this dataset** box as the band chooser: ticked,
+the stretch applies to every pane and panel showing that dataset with those
+bands, except main-window panels given their own stretch; unticked, it applies
+only to the panel you opened the stretch builder from. The box opens ticked
+unless that panel already has its own stretch for a band it shows. **Cancel**
+puts back both the shared stretch and the panel's own stretch as they were when
+you opened the stretch builder.
 
 ### Stretch types
 

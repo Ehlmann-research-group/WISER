@@ -16,7 +16,9 @@ with it. Both options are described below.
 - The **datasets** you have open
 - **Regions of Interest**
 - **Collected spectra**, including the active one
-- **Contrast stretches** applied to each band
+- **Contrast stretches** applied to each band (the shared display; bands and
+  stretches given to a single main-window panel are not saved, so every panel
+  shows the shared display when the project is opened)
 - **Band math** expressions you have saved
 - **Analysis runs** — PCA, MNF, K-Means, and Linear Unmixing
 - **Spectral libraries** you have imported

@@ -1016,24 +1016,32 @@ conditioner/stretch composition that this detection relies on.</p>
 <section id="how-changes-reach-the-screen">
 <h2>How Changes Reach the Screen<a class="headerlink" href="#how-changes-reach-the-screen" title="Link to this heading">#</a></h2>
 <p>The Band Chooser and Stretch Builder are dialogs; they never touch <code class="docutils literal notranslate"><span class="pre">RasterView</span></code>
-directly. Changes flow through <code class="docutils literal notranslate"><span class="pre">ApplicationState</span></code> (the state holder) and the
-<code class="docutils literal notranslate"><span class="pre">App</span></code> class (the signal broker), then down to every <code class="docutils literal notranslate"><span class="pre">RasterView</span></code> showing the
-affected dataset. This mirrors the broker pattern described in
-<a class="reference internal" href="viewport-system.html"><span class="std std-doc">Viewport System</span></a>.</p>
+directly. A shared change flows through <code class="docutils literal notranslate"><span class="pre">ApplicationState</span></code> (the state holder),
+and for bands through the <code class="docutils literal notranslate"><span class="pre">App</span></code> class (the signal broker), then down to every
+<code class="docutils literal notranslate"><span class="pre">RasterView</span></code> showing the affected dataset; stretch changes reach
+<code class="docutils literal notranslate"><span class="pre">ApplicationState</span></code> from <code class="docutils literal notranslate"><span class="pre">MainViewWidget</span></code>, not <code class="docutils literal notranslate"><span class="pre">App</span></code>. A change for one main-view
+panel only stays in that panel’s <code class="docutils literal notranslate"><span class="pre">RasterPane</span></code> and re-renders that view. This
+mirrors the broker pattern described in <a class="reference internal" href="viewport-system.html"><span class="std std-doc">Viewport System</span></a>.</p>
 <pre  class="mermaid">
         sequenceDiagram
     participant SB as StretchBuilderDialog
     participant App as App (broker)
     participant AS as ApplicationState
+    participant MV as MainViewWidget
     participant RP as RasterPane
     participant RV as RasterView
 
     Note over SB,RV: Stretch changed
-    SB-&gt;&gt;App: stretch_changed(ds_id, bands, stretches)
-    App-&gt;&gt;AS: set_stretches(ds_id, bands, stretches)
-    AS-&gt;&gt;RP: stretch_changed(ds_id, bands)
-    RP-&gt;&gt;AS: get_stretches(ds_id, bands)
-    RP-&gt;&gt;RV: set_stretches(stretches)
+    SB-&gt;&gt;MV: stretch_changed(ds_id, bands, stretches, apply_globally)
+    alt apply_globally
+        MV-&gt;&gt;AS: set_stretches(ds_id, bands, stretches)
+        AS-&gt;&gt;RP: stretch_changed(ds_id, bands) to every pane
+        RP-&gt;&gt;AS: get_stretches(ds_id, bands)
+        RP-&gt;&gt;RV: set_stretches(stretches)
+    else this main-view panel only
+        MV-&gt;&gt;MV: record the panel's own stretches
+        MV-&gt;&gt;RV: set_stretches(stretches) on that panel
+    end
     RV-&gt;&gt;RV: update_display_image()
 
     Note over SB,RV: Bands / colormap changed (global)
@@ -1042,10 +1050,18 @@ affected dataset. This mirrors the broker pattern described in
     App-&gt;&gt;RP: set_display_bands() on every pane
     RP-&gt;&gt;RV: set_display_bands(bands, stretches, colormap)
     RV-&gt;&gt;RV: update_display_image()
-    </pre><p><strong>Stretch change path</strong> — <code class="docutils literal notranslate"><span class="pre">StretchBuilderDialog.stretch_changed</span></code>
-→ <code class="docutils literal notranslate"><span class="pre">App._on_stretch_changed</span></code> → <code class="docutils literal notranslate"><span class="pre">ApplicationState.set_stretches</span></code> (stores the
-stretch per <code class="docutils literal notranslate"><span class="pre">(ds_id,</span> <span class="pre">band_index)</span></code> and re-emits <code class="docutils literal notranslate"><span class="pre">stretch_changed</span></code>)
-→ <code class="docutils literal notranslate"><span class="pre">RasterPane._on_stretch_changed</span></code> → <code class="docutils literal notranslate"><span class="pre">RasterView.set_stretches</span></code>.</p>
+    </pre><p><strong>Stretch change path</strong> — <code class="docutils literal notranslate"><span class="pre">StretchBuilderDialog.stretch_changed(ds_id,</span> <span class="pre">bands,</span> <span class="pre">stretches,</span> <span class="pre">apply_globally)</span></code> → <code class="docutils literal notranslate"><span class="pre">MainViewWidget._on_builder_stretch_changed</span></code>.
+Applied globally, it drops the originating panel’s own stretches for <code class="docutils literal notranslate"><span class="pre">bands</span></code> and
+calls <code class="docutils literal notranslate"><span class="pre">ApplicationState.set_stretches</span></code> (stores the stretch per
+<code class="docutils literal notranslate"><span class="pre">(ds_id,</span> <span class="pre">band_index)</span></code> and re-emits <code class="docutils literal notranslate"><span class="pre">stretch_changed</span></code>)
+→ <code class="docutils literal notranslate"><span class="pre">RasterPane._on_stretch_changed</span></code> → <code class="docutils literal notranslate"><span class="pre">RasterView.set_stretches</span></code> for every view
+whose panel stretches changed. Otherwise the stretches become that panel’s own,
+keyed by <code class="docutils literal notranslate"><span class="pre">(position,</span> <span class="pre">ds_id,</span> <span class="pre">band_index)</span></code> in
+<code class="docutils literal notranslate"><span class="pre">RasterPane._panel_stretch_overrides</span></code>, and only that view re-renders;
+<code class="docutils literal notranslate"><span class="pre">ApplicationState</span></code> is not touched. Cancelling the builder emits
+nothing: <code class="docutils literal notranslate"><span class="pre">MainViewWidget</span></code> restores the shared stretches and the panel’s own
+stretches recorded when it was shown. See <a class="reference internal" href="stretch-builder.html"><span class="std std-doc">Stretch Builder</span></a>
+for the render-progress Cancel.</p>
 <p><strong>Band/colormap change path</strong> — <code class="docutils literal notranslate"><span class="pre">BandChooserDialog</span></code> returns from <code class="docutils literal notranslate"><span class="pre">exec_()</span></code>
 → <code class="docutils literal notranslate"><span class="pre">RasterPane._on_band_chooser</span></code> emits <code class="docutils literal notranslate"><span class="pre">display_bands_change</span></code>
 → <code class="docutils literal notranslate"><span class="pre">App._on_display_bands_change</span></code> calls <code class="docutils literal notranslate"><span class="pre">set_display_bands</span></code> on all panes (when
@@ -1090,8 +1106,9 @@ steps. Each <code class="docutils literal notranslate"><span class="pre">RasterV
 under the progress; on cancel every touched view is restored, including panes
 that had already finished, the render-cache entries those renders added are
 removed, <code class="docutils literal notranslate"><span class="pre">set_stretches()</span></code> puts back the previous stretches in
-<code class="docutils literal notranslate"><span class="pre">ApplicationState</span></code>, and its <code class="docutils literal notranslate"><span class="pre">stretch_change_cancelled</span></code> signal makes the
-stretch builder reload its controls from them. No pane shows a partial image.</p></li>
+<code class="docutils literal notranslate"><span class="pre">ApplicationState</span></code>, and its <code class="docutils literal notranslate"><span class="pre">stretch_change_cancelled</span></code> signal makes
+<code class="docutils literal notranslate"><span class="pre">MainViewWidget</span></code> reload the stretch builder’s controls from what the panel
+it is open for shows. No pane shows a partial image.</p></li>
 <li><p><strong>Dataset open shows progress without Cancel.</strong> Opening a dataset always
 displays it.</p></li>
 <li><p><strong>A band-chooser change has no dialog.</strong> <code class="docutils literal notranslate"><span class="pre">set_display_bands()</span></code> renders in
