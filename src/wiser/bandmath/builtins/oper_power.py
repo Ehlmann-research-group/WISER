@@ -144,7 +144,15 @@ class OperatorPower(BandMathFunction):
         if lhs.type == VariableType.NUMBER and rhs.type == VariableType.NUMBER:
             return BandMathValue(VariableType.NUMBER, lhs.value**rhs.value)
 
-        # If we got here, we are working with more complex data types.
+        # If we got here, we are working with more complex data types.  The power
+        # operator is not commutative, so after the arguments are arranged to put the
+        # higher-rank operand on the LHS, ``ordered`` restores the order they were
+        # written in.
+        (lhs, rhs) = reorder_args(lhs.type, rhs.type, lhs, rhs)
+        swapped = lhs is not args[0]
+
+        def ordered(lhs_value, rhs_value):
+            return (rhs_value, lhs_value) if swapped else (lhs_value, rhs_value)
 
         if lhs.type == VariableType.IMAGE_CUBE:
             # Dimensions:  [band][x][y]
@@ -165,7 +173,8 @@ class OperatorPower(BandMathFunction):
                     read_thread_pool,
                     event_loop,
                 )
-                result_arr = lhs_value**rhs_value
+                base, exponent = ordered(lhs_value, rhs_value)
+                result_arr = base**exponent
 
                 # The result array should have the same dimensions as the LHS input
                 # array.
@@ -178,7 +187,8 @@ class OperatorPower(BandMathFunction):
                 assert lhs_value.ndim == 3
 
                 rhs_value = make_image_cube_compatible(rhs, lhs_value.shape)
-                result_arr = lhs_value**rhs_value
+                base, exponent = ordered(lhs_value, rhs_value)
+                result_arr = base**exponent
 
                 # The result array should have the same dimensions as the LHS input
                 # array.
@@ -192,7 +202,8 @@ class OperatorPower(BandMathFunction):
             assert lhs_value.ndim == 2
 
             rhs_value = make_image_band_compatible(rhs, lhs_value.shape)
-            result_arr = lhs_value**rhs_value
+            base, exponent = ordered(lhs_value, rhs_value)
+            result_arr = base**exponent
 
             # The result array should have the same dimensions as the LHS input
             # array.
@@ -206,7 +217,8 @@ class OperatorPower(BandMathFunction):
             assert lhs_value.ndim == 1
 
             rhs_value = make_spectrum_compatible(rhs, lhs_value.shape)
-            result_arr = lhs_value**rhs_value
+            base, exponent = ordered(lhs_value, rhs_value)
+            result_arr = base**exponent
 
             # The result array should have the same dimensions as the LHS input
             # array.

@@ -110,8 +110,10 @@ zoom percentage.
 The spectrum plot has its own control, at its top left, for choosing which
 dataset it reads from. Pin it to one dataset and clicking any linked panel
 gives you that dataset's spectrum at the corresponding pixel (the same ground
-location when both are georeferenced). This is how you compare an
-original cube against a smoothed or transformed version at the same location.
+location when both are georeferenced). The pixel marked and read in a linked
+dataset is the one containing the centre of the pixel you clicked. This is how
+you compare an original cube against a smoothed or transformed version at the
+same location.
 
 ---
 

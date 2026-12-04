@@ -2,10 +2,11 @@
 
 These drive the real ``BandMathDialog`` against a real ``ApplicationState``
 (``WiserTestModel``'s offscreen ``QApplication``).  A band variable in
-wavelength mode resolves to the nearest band within the tolerance, shows that
-band (with its actual wavelength) in the band chooser, and binds a plain
-``RasterDataBand``; a wavelength with no band in tolerance, or a dataset without
-wavelengths, is reported as an error rather than bound to some other band.
+wavelength mode resolves to the nearest band within the tolerance that is not
+flagged bad, shows that band (with its actual wavelength) in the band chooser,
+and binds a plain ``RasterDataBand``; a wavelength with no such band in
+tolerance, or a dataset without wavelengths, is reported as an error rather than
+bound to some other band.
 """
 
 import os
@@ -164,6 +165,22 @@ class TestBandMathWavelengthBinding(unittest.TestCase):
         self.assertIn("No band", widget.lbl_status.text())
         self.assertEqual(widget.band_chooser.currentIndex(), -1)
         with self.assertRaisesRegex(ValueError, "No band"):
+            dialog.get_variable_bindings()
+
+    def test_only_bad_bands_in_tolerance_reports_error_and_does_not_bind(self):
+        # caltech_4_100_150_nm's only band within 10 nm of 860 nm is band 3 (~853 nm).
+        dataset = self._load(FOUR_BAND_PATH)
+        dataset.set_bad_bands([1, 1, 1, 0])
+        dialog = self._make_dialog()
+        self._set_expression(dialog, "nir + 1")
+        widget = self._band_widget(dialog, "nir")
+
+        self._enter_wavelength(widget, "860", "nm", "10")
+
+        self.assertIn("No good band", widget.lbl_status.text())
+        self.assertIn("flagged bad", widget.lbl_status.text())
+        self.assertEqual(widget.band_chooser.currentIndex(), -1)
+        with self.assertRaisesRegex(ValueError, "No good band"):
             dialog.get_variable_bindings()
 
     def test_dataset_without_wavelengths_reports_error(self):

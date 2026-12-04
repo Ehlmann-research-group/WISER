@@ -34,6 +34,7 @@ from wiser.bandmath.utils import (
     load_image_from_bandmath_result,
     remaining_ignore_candidates,
     save_band_from_bandmath_result,
+    save_image_from_bandmath_result,
 )
 from wiser.raster.data_cache import DataCache
 from wiser.raster.dataset import RasterDataBand
@@ -168,7 +169,7 @@ class TestBandmathMaskChain(unittest.TestCase):
         self.test_model.close_app()
         del self.test_model
 
-    def _evaluate_band(self, expr, variables):
+    def _run_band(self, expr, variables):
         expr_info = get_bandmath_expr_info(expr, variables, {})
         process_manager = bandmath.start_bandmath_evaluation(
             succeeded_callback=lambda _: None,
@@ -184,12 +185,54 @@ class TestBandmathMaskChain(unittest.TestCase):
         process_manager.get_task().wait()
         ((result_type, result, result_name, expr_info),) = process_manager.get_task().get_result()
         self.assertEqual(result_type, VariableType.IMAGE_BAND)
+        return result, result_name, expr_info
+
+    def _evaluate_band(self, expr, variables):
+        result, result_name, expr_info = self._run_band(expr, variables)
         return load_band_from_bandmath_result(
             result, result_name, expr, expr_info, loader=self.loader, app_state=self.test_model.app_state
         )
 
     def _band(self, dataset):
         return (VariableType.IMAGE_BAND, RasterDataBand(dataset, 0))
+
+    # Band 0 holds a no-data pixel; band 1 holds none, so the result's ignore value
+    # cannot be read off a masked pixel.
+    _SOURCE = np.array([[[9999.0, 0.5], [0.25, 1.0]], [[0.75, 0.5], [0.25, 1.0]]], dtype=np.float32)
+
+    def _single_variable_band(self, band_index):
+        ds = self.test_model.load_dataset(self._SOURCE)
+        ds.set_data_ignore_value(9999.0)
+        return {"a": (VariableType.IMAGE_BAND, RasterDataBand(ds, band_index))}
+
+    def _assert_keeps_source_ignore_value(self, result_ds, band_index):
+        self.assertEqual(result_ds.get_data_ignore_value(), 9999.0)
+        band = result_ds.get_band_data(0)
+        np.testing.assert_array_equal(np.ma.getdata(band), self._SOURCE[band_index])
+        np.testing.assert_array_equal(np.ma.getmaskarray(band), self._SOURCE[band_index] == 9999.0)
+
+    def test_loaded_single_variable_band_keeps_source_ignore_value(self):
+        for band_index in (0, 1):
+            with self.subTest(band_index=band_index):
+                result_ds = self._evaluate_band("a", self._single_variable_band(band_index))
+                self._assert_keeps_source_ignore_value(result_ds, band_index)
+
+    def test_saved_single_variable_band_keeps_source_ignore_value(self):
+        for band_index in (0, 1):
+            with self.subTest(band_index=band_index), tempfile.TemporaryDirectory() as folder:
+                result, _, expr_info = self._run_band("a", self._single_variable_band(band_index))
+                save_band_from_bandmath_result(
+                    result,
+                    "a",
+                    "a",
+                    expr_info,
+                    folder,
+                    loader=self.loader,
+                    app_state=self.test_model.app_state,
+                )
+                saved = self.loader.load_from_file(os.path.join(folder, "a.hdr"), interactive=False)[0]
+                self._assert_keeps_source_ignore_value(saved, band_index)
+                saved = None
 
     def test_saved_band_header_declares_fill_value(self):
         result = np.ma.array(
@@ -275,7 +318,7 @@ class TestChunkedBandmathIgnoreValue(unittest.TestCase):
         ds.set_data_ignore_value(ignore_value)
         return ds
 
-    def _evaluate_chunked(self, expr, dataset):
+    def _run_chunked(self, expr, dataset):
         variables = {"d": (VariableType.IMAGE_CUBE, dataset)}
         expr_info = get_bandmath_expr_info(expr, variables, {})
         process_manager = bandmath.start_bandmath_evaluation(
@@ -293,6 +336,10 @@ class TestChunkedBandmathIgnoreValue(unittest.TestCase):
         process_manager.get_task().wait()
         ((result_type, result, result_name, expr_info),) = process_manager.get_task().get_result()
         self.assertEqual(result_type, VariableType.IMAGE_CUBE_DATASET)
+        return result_type, result, result_name, expr_info
+
+    def _evaluate_chunked(self, expr, dataset):
+        result_type, result, result_name, expr_info = self._run_chunked(expr, dataset)
         return load_image_from_bandmath_result(
             result_type, result, result_name, expr, expr_info, self.loader, None
         )
@@ -321,6 +368,24 @@ class TestChunkedBandmathIgnoreValue(unittest.TestCase):
         band = result_ds.get_band_data(0)
         self.assertTrue(np.ma.getmaskarray(band)[0, 0])
         np.testing.assert_allclose(np.ma.getdata(band)[0, 1:], [0.02, 1.8], rtol=1e-6)
+
+    def test_chunked_cube_result_saves_to_folder(self):
+        result_type, result, result_name, expr_info = self._run_chunked("d * 2", self._cube(-9999.0))
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+
+        save_image_from_bandmath_result(
+            result_type, result, "saved", "d * 2", expr_info, folder, self.loader, self.test_model.app_state
+        )
+
+        saved = self.loader.load_from_file(os.path.join(folder, "saved.hdr"), interactive=False)[0]
+        self.assertEqual(saved.get_data_ignore_value(), -9999.0)
+        data = saved.get_image_data()
+        expected_mask = np.zeros((3, 2, 3), dtype=bool)
+        expected_mask[:, 0, 0] = True
+        np.testing.assert_array_equal(np.ma.getmaskarray(data), expected_mask)
+        np.testing.assert_allclose(np.ma.getdata(data)[0, 0, 1:], [0.02, 1.8], rtol=1e-6)
+        saved = None
 
     def test_subprocess_writes_to_the_parents_temp_folder(self):
         folder = tempfile.mkdtemp()
@@ -458,6 +523,36 @@ class TestChunkedBandmathAcrossChunks(unittest.TestCase):
         self.assertEqual(nodata, [-128.0, -128.0])
         self.assertEqual(values.dtype, np.dtype(np.int16))
         np.testing.assert_array_equal(values, [[[-2, 4], [-101, -128]], [[-1, -4], [126, 0]]])
+
+    def test_number_left_of_a_cube_matches_numpy(self):
+        bands = [[[0.25, 0.5], [1.0, 2.0]], [[4.0, 0.5], [0.25, 1.0]]]
+        cube = np.array(bands, dtype=np.float32)
+        ds = self._cube(bands, None)
+        for expr, expected in [
+            ("0.5 < d", 0.5 < cube),
+            ("2 / d", 2 / cube),
+            ("2 ** d", 2**cube),
+        ]:
+            with self.subTest(expr=expr):
+                _, _, values = self._evaluate(expr, ds)
+                np.testing.assert_allclose(values, expected, rtol=1e-6)
+
+    def test_number_left_of_a_masked_cube_keeps_the_mask(self):
+        bands = [[[-9999.0, 0.5], [1.0, 2.0]], [[4.0, 0.5], [0.25, -9999.0]]]
+        cube = np.array(bands, dtype=np.float32)
+        masked = cube == -9999.0
+        ds = self._cube(bands, -9999.0)
+        for expr, expected in [
+            ("0.5 < d", 0.5 < cube),
+            ("2 / d", 2 / cube),
+            ("2 ** d", 2.0**cube),
+        ]:
+            with self.subTest(expr=expr):
+                ignore, nodata, values = self._evaluate(expr, ds)
+                self.assertIsNotNone(ignore)
+                self.assertEqual(nodata, [ignore] * 2)
+                np.testing.assert_array_equal(values[masked], ignore)
+                np.testing.assert_allclose(values[~masked], expected[~masked], rtol=1e-6)
 
     def test_unmasked_result_declares_no_ignore_value(self):
         ds = self._cube([[[0.01, 0.9], [0.9, 0.9]], [[0.9, 0.01], [0.01, 0.01]]], -9999.0)

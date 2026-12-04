@@ -414,7 +414,9 @@ def linked_scale_ratio(reference_rasterview: "RasterView", target_rasterview: "R
     is ``1 / sqrt(|det J|)``, so one reference pixel and its image in the
     target cover the same screen area.  The ratio is taken at the view centre
     and is exact for an affine mapping.  For example, a target with twice the
-    reference's pixel size gives 2.0.
+    reference's pixel size gives 2.0.  When both datasets share a spatial
+    reference and neither geotransform is rotated, the ratio is taken from
+    the two pixel sizes instead, so it is exact: 1.0 for the same grid.
 
     Raises:
         ValueError: if either raster-view has no dataset, or the datasets
@@ -430,6 +432,12 @@ def linked_scale_ratio(reference_rasterview: "RasterView", target_rasterview: "R
         return 1.0
     if link_state != GeographicLinkState.SPATIAL:
         raise ValueError(f"Datasets with link state {link_state} have no linked scale ratio")
+
+    ref_gt, tgt_gt = reference_dataset.get_geo_transform(), target_dataset.get_geo_transform()
+    if ref_gt[2] == ref_gt[4] == tgt_gt[2] == tgt_gt[4] == 0 and reference_dataset.get_spatial_ref().IsSame(
+        target_dataset.get_spatial_ref()
+    ):
+        return math.sqrt(abs(tgt_gt[1] * tgt_gt[5]) / abs(ref_gt[1] * ref_gt[5]))
 
     cx, cy = reference_rasterview.get_visible_region_center()
     (x0, y0), (x1, y1), (x2, y2) = (

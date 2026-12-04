@@ -186,7 +186,8 @@ class DatasetBandChooserWidget(QWidget):
 
     The band is chosen either by index from the band list, or by wavelength:
     a wavelength (in the chosen unit) and a tolerance in nm select the band
-    nearest the wavelength among those within the tolerance, using
+    nearest the wavelength among those within the tolerance that are not
+    flagged bad, using
     :meth:`RasterDataDynamicBand.resolve_band_index`.  In wavelength mode the
     band list is read-only and shows the resolved band; when the wavelength
     cannot be resolved, the reason is shown below it and
@@ -242,8 +243,8 @@ class DatasetBandChooserWidget(QWidget):
         self.ledit_tolerance.setValidator(QDoubleValidator(0.0, 1e6, 6, self))
         self.ledit_tolerance.setToolTip(
             self.tr(
-                "Use the band nearest the wavelength among the bands within this many nm. "
-                "If no band is that close, no band is chosen."
+                "Use the band nearest the wavelength among the bands within this many nm "
+                "that are not flagged bad. If no such band is that close, no band is chosen."
             )
         )
         self.ledit_tolerance.setMaximumWidth(50)
@@ -351,8 +352,8 @@ class DatasetBandChooserWidget(QWidget):
         tolerance is blank.
 
         Raises:
-            ValueError: if the dataset has no wavelengths, or no band lies
-                within the tolerance of the wavelength.
+            ValueError: if the dataset has no wavelengths, or no band that is
+                not flagged bad lies within the tolerance of the wavelength.
         """
         ds_id = self.dataset_chooser.currentData()
         wavelength_text = self.ledit_wavelength.text().strip()
@@ -395,7 +396,8 @@ class DatasetBandChooserWidget(QWidget):
 
         Raises:
             ValueError: in wavelength mode, if the dataset has no wavelengths or
-                no band lies within the tolerance of the wavelength.
+                no band that is not flagged bad lies within the tolerance of the
+                wavelength.
         """
         if self._is_wavelength_mode():
             return (self.dataset_chooser.currentData(), self._resolve_wavelength_band())
