@@ -982,7 +982,9 @@ class StretchBuilderDialog(QDialog):
     # *   A tuple specifying the display bands (length is either 1 or 3)
     # *   A list of stretch objects for the display bands (length is same as the
     #     display-band tuple length
-    stretch_changed = Signal(int, tuple, list)
+    # *   True to apply the stretches to every pane showing the dataset, False
+    #     to apply them to the main-view panel the dialog was opened for only
+    stretch_changed = Signal(int, tuple, list, bool)
 
     def __init__(self, parent=None, app_state=None):
         super().__init__(parent=parent)
@@ -1064,6 +1066,16 @@ class StretchBuilderDialog(QDialog):
         layout.addWidget(self._cb_link_sliders)
         layout.addWidget(self._cb_link_min_max)
 
+        self._cb_apply_globally = QCheckBox(self.tr("&Apply to every pane showing this dataset"))
+        self._cb_apply_globally.setToolTip(
+            self.tr(
+                "Checked: the dataset's shared display changes, that is the Context pane, the Zoom pane "
+                "and every main-view panel without its own stretch. Unchecked: only the panel this "
+                "dialog was opened from changes. Main-view panels given their own stretch keep it."
+            )
+        )
+        layout.addWidget(self._cb_apply_globally)
+
         self._cb_link_sliders.toggled.connect(self._on_link_sliders)
         self._cb_link_min_max.toggled.connect(self._on_link_min_max)
 
@@ -1076,7 +1088,6 @@ class StretchBuilderDialog(QDialog):
 
         self.setLayout(layout)
 
-        self._app_state.stretch_change_cancelled.connect(self._on_stretch_change_cancelled)
         self._app_state.dataset_removed.connect(self._on_dataset_removed)
 
     def showEvent(self, event: QShowEvent):
@@ -1238,20 +1249,11 @@ class StretchBuilderDialog(QDialog):
         """
         return [self._get_channel_stretch(i) for i in range(self._num_active_channels)]
 
-    def _on_stretch_change_cancelled(self, ds_id: int, bands: Tuple):
+    def reload_stretches(self, stretches):
         """
-        After a cancelled stretch change for the dataset and bands this dialog is
-        showing, reload its controls from the stretches the application state
-        restored.  The reload emits no ``stretch_changed``.
+        Load ``stretches``, one per display band, into the controls.  The reload
+        emits no ``stretch_changed``.
         """
-        if (
-            not self.isVisible()
-            or ds_id != self._dataset.get_id()
-            or tuple(bands) != tuple(self._display_bands)
-        ):
-            return
-
-        stretches = self._app_state.get_stretches(ds_id, bands)
         events_enabled = self._enable_stretch_changed_events
         self._enable_stretch_changed_events = False
         self.blockSignals(True)
@@ -1281,7 +1283,9 @@ class StretchBuilderDialog(QDialog):
         Helper function to emit a stretch_changed event, along with the details
         of what dataset and display bands are involved.
         """
-        self.stretch_changed.emit(self._dataset.get_id(), self._display_bands, stretches)
+        self.stretch_changed.emit(
+            self._dataset.get_id(), self._display_bands, stretches, self._cb_apply_globally.isChecked()
+        )
 
     def _on_stretch_type_changed(self):  # , stretch_type):
         # print(f'Stretch type changed to {stretch_type}')
@@ -1480,10 +1484,12 @@ class StretchBuilderDialog(QDialog):
         else:
             self._load_stretch(stretch, part_of_composite=False)
 
-    def show(self, dataset: RasterDataSet, display_bands: Tuple, stretches):
+    def show(self, dataset: RasterDataSet, display_bands: Tuple, stretches, apply_globally: bool = True):
         """
         Show the dialog for ``display_bands`` of ``dataset``, loading ``stretches``,
-        one per display band.
+        one per display band, with the "apply to every pane" option set to
+        ``apply_globally``.  Cancelling the dialog emits no ``stretch_changed``;
+        the listener to ``rejected`` restores the stretches.
 
         Raises:
             ValueError: if ``stretches`` does not hold one entry per display band, or
@@ -1552,7 +1558,7 @@ class StretchBuilderDialog(QDialog):
             self._channel_widgets[0].set_histogram_color(QColor("black"))
             self._channel_widgets[0].set_band(dataset, display_bands[0])
             # TODO(donnie):  Set existing stretch details
-            min_max = self._existing_stretch_min_max_state.get((0, dataset, display_bands[0]), None)
+            min_max = self._existing_stretch_min_max_state.get((0, dataset.get_id(), display_bands[0]), None)
             if min_max is not None:
                 self._channel_widgets[0].set_min_max_bounds(min_max[0], min_max[1])
             # We need to set this histogram and stretch low, stretch high bounds, and min & max
@@ -1571,7 +1577,7 @@ class StretchBuilderDialog(QDialog):
         # Set the StretchConfigWidget to the appropriate values
         self._load_existing_stretch_state(stretches[0])
 
-        self._saved_stretches = stretches
+        self._cb_apply_globally.setChecked(apply_globally)
 
         self._enable_stretch_changed_events = True
 
@@ -1584,12 +1590,3 @@ class StretchBuilderDialog(QDialog):
         accepted.
         """
         self.done(QDialog.Accepted)
-
-    def reject(self):
-        """
-        When the user cancels their changes in the stretch builder UI, we emit
-        the originally-saved stretches so that the UI reverts back to the way
-        it was.
-        """
-        self._emit_stretch_changed(self._saved_stretches)
-        super().reject()

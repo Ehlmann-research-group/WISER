@@ -1,9 +1,9 @@
 """Integration tests for the band chooser's "apply to every pane" option.
 
-Display bands are held per dataset in each raster pane, so every panel of one
-pane that shows a dataset draws it with the same bands. The dialog's checkbox
-chooses between the originating pane only and every pane (Context, main window
-and Zoom) showing the dataset.
+Display bands are held per dataset in each raster pane, and a main-view panel
+can be given its own. Ticked, the dialog's checkbox changes the dataset's shared
+display (Context, Zoom and every main-view panel without its own bands);
+unticked, only the panel or pane the dialog was opened from.
 """
 
 import unittest
@@ -83,7 +83,7 @@ class TestBandChooserScope(unittest.TestCase):
         self.assertTrue(chk.isEnabled())
         self.assertTrue(chk.isChecked())
         self.assertIn("every pane", chk.text().replace("&", ""))
-        self.assertIn("same bands", chk.toolTip())
+        self.assertIn("own bands keep them", chk.toolTip())
 
     def test_checked_updates_every_pane_and_panel(self):
         self._choose_from_tile((0, 1), apply_everywhere=True)
@@ -94,11 +94,11 @@ class TestBandChooserScope(unittest.TestCase):
         self.assertEqual(self._bands(self.test_model.context_pane), NEW_BANDS)
         self.assertEqual(self._bands(self.test_model.zoom_pane), NEW_BANDS)
 
-    def test_unchecked_updates_every_panel_of_the_pane_only(self):
+    def test_unchecked_updates_the_originating_panel_only(self):
         self._choose_from_tile((0, 1), apply_everywhere=False)
 
         main = self.test_model.main_view
-        self.assertEqual(self._bands(main, (0, 0)), NEW_BANDS)
+        self.assertEqual(self._bands(main, (0, 0)), self.original)
         self.assertEqual(self._bands(main, (0, 1)), NEW_BANDS)
         self.assertEqual(self._bands(self.test_model.context_pane), self.original)
         self.assertEqual(self._bands(self.test_model.zoom_pane), self.original)
