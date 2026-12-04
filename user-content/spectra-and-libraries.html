@@ -524,8 +524,8 @@ spectra to compare them, and import a library to identify them.</p>
 its spectrum is plotted.</p>
 <ul class="simple">
 <li><p>The <strong>x-axis</strong> is wavelength when the dataset supplies wavelengths, band
-number otherwise. Units follow the header: nanometers, micrometers, or
-whatever the file declares.</p></li>
+number otherwise. Units follow the header, in any unit WISER recognizes (see
+“Unrecognized wavelength unit” in <a class="reference internal" href="opening-data-files.html"><span class="doc">Opening data files</span></a>).</p></li>
 <li><p>The <strong>y-axis</strong> is labeled with the quantity the data declares: a netCDF
 variable’s <code class="docutils literal notranslate"><span class="pre">long_name</span></code> and <code class="docutils literal notranslate"><span class="pre">units</span></code> (EMIT reflectance reads “Surface
 Reflectance (unitless)”), an ENVI header’s <code class="docutils literal notranslate"><span class="pre">z</span> <span class="pre">plot</span> <span class="pre">titles</span></code> y title and
@@ -630,7 +630,10 @@ offers the same thing as <strong>Configure plot…</strong>:</p>
 absorption feature. A 400–2500 nm plot hides a 40 nm-wide band that a
 2100–2300 nm plot makes obvious.</p>
 <p>To save a figure, right-click the plot and choose <strong>Export plot to image…</strong>:
-EPS, PDF, PNG or SVG at 72, 100 or 300 dpi.</p>
+EPS, PDF, PNG or SVG at 72, 100 or 300 dpi. The image is the plot as shown, so
+it names the spectra only if the plot has a legend. The legend defaults to <strong>No
+legend</strong>; choose a <strong>Legend:</strong> position under <strong>Configure plot…</strong> before you
+export. The export dialog says so when the plot has no legend.</p>
 </section>
 <hr class="docutils" />
 <section id="importing-spectra">
@@ -708,6 +711,11 @@ performs internally. Full detail:
 <h2>Exporting spectra<a class="headerlink" href="#exporting-spectra" title="Link to this heading">#</a></h2>
 <ul class="simple">
 <li><p><strong>Right-click a spectrum ▸ Save to file…</strong> — one spectrum as text</p></li>
+<li><p><strong>Right-click the Collected Spectra group ▸ Save to file…</strong> — every
+collected spectrum, as tab-delimited wavelength/value column pairs. Where
+spectra have different numbers of bands, the rows past the end of a shorter
+spectrum are left blank, and <strong>Import ASCII spectral data…</strong> with
+<strong>Odd columns specify wavelength values</strong> reads the file back unchanged</p></li>
 <li><p><strong>ROI context menu ▸ Export all spectra in ROI…</strong> — every pixel’s spectrum
 in a region. See <a class="reference internal" href="regions-of-interest.html"><span class="doc">Regions of Interest</span></a>.</p></li>
 <li><p><strong>Save Project</strong> — collected spectra, the active spectrum and imported

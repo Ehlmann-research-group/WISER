@@ -847,6 +847,7 @@ window.runMermaid = runMermaid;</script>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#lifecycle">Lifecycle</a><ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bandstats-a-separate-smaller-cache"><code class="docutils literal notranslate"><span class="pre">BandStats</span></code> — a separate, smaller cache</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#decoded-netcdf-bands-below-the-dataset">Decoded netCDF bands — below the dataset</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#threading">Threading</a></li>
@@ -1049,6 +1050,40 @@ stats be computed again. It is populated the first time a band is read, and
 read and write it under that key, which lets normalization reuse min/max
 without rescanning the array.</p>
 </section>
+<section id="decoded-netcdf-bands-below-the-dataset">
+<span id="decoded-netcdf-bands--below-the-dataset"></span><h3>Decoded netCDF bands — below the dataset<a class="headerlink" href="#decoded-netcdf-bands-below-the-dataset" title="Link to this heading">#</a></h3>
+<p>A netCDF variable is usually compressed, and in a full EMIT L2A granule one band
+read decompresses every chunk of its band group: about 600 MB and several
+seconds per band. The three panes and the Stretch Builder each read the display
+bands, so without this cache, opening a granule, opening the Stretch Builder and
+applying a 2.5% stretch decode each RGB band about ten times (#343).</p>
+<p><code class="docutils literal notranslate"><span class="pre">NetCDF_GDALRasterDataImpl</span></code> (<code class="docutils literal notranslate"><span class="pre">src/wiser/raster/dataset_impl.py</span></code>) therefore keeps
+the bands it has decoded, in <code class="docutils literal notranslate"><span class="pre">_read_band</span></code>:</p>
+<ul class="simple">
+<li><p><strong>What an entry is</strong> — one band on the dataset’s grid (the ortho grid when a
+GLT applies), in physical units (<code class="docutils literal notranslate"><span class="pre">scale_factor</span></code> / <code class="docutils literal notranslate"><span class="pre">add_offset</span></code> applied), and
+<strong>not masked</strong>. Masking happens above it in <code class="docutils literal notranslate"><span class="pre">RasterDataSet</span></code>, so a data-ignore
+change never makes an entry stale.</p></li>
+<li><p><strong>Who reads through it</strong> — <code class="docutils literal notranslate"><span class="pre">get_band_data</span></code>, and <code class="docutils literal notranslate"><span class="pre">sample_band_data</span></code> when a GLT
+applies. Multi-band, cube, subset and spectrum reads do not, so a cube read
+cannot push it past its bound.</p></li>
+<li><p><strong>Bound</strong> — <code class="docutils literal notranslate"><span class="pre">_BAND_CACHE_BYTES</span></code>, 128 MiB per open netCDF dataset, evicting the
+least recently used band first. A band larger than the cap is returned but not
+kept.</p></li>
+<li><p><strong>Copies</strong> — every read returns a new array, so a caller that modifies its
+band cannot change what the next caller gets.</p></li>
+<li><p><strong>Threading</strong> — a per-impl <code class="docutils literal notranslate"><span class="pre">threading.Lock</span></code> is held across the decode, so a
+second request for the same band waits for the first and then hits.</p></li>
+<li><p><strong>Lifetime</strong> — it lives on the impl and is freed with it. It never enters
+<code class="docutils literal notranslate"><span class="pre">DataCache</span></code>, so the #772 guard and the per-dataset eviction there do not apply.</p></li>
+</ul>
+<p>When #772 makes <code class="docutils literal notranslate"><span class="pre">DataCache</span></code> serve hits, the computation cache will answer repeat
+reads first and these entries become a second copy for netCDF datasets. Count
+128 MiB per open netCDF dataset in the memory budget of #784, and then either
+remove this cache or keep it as the decode cache and leave netCDF bands out of
+the computation cache. Either way, keep <code class="docutils literal notranslate"><span class="pre">test_netcdf_band_decode_gui.py</span></code>, which
+requires one decode per RGB band for open + Stretch Builder + 2.5% stretch.</p>
+</section>
 </section>
 <hr class="docutils" />
 <section id="threading">
@@ -1175,6 +1210,7 @@ rewriting the cache.</p>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#lifecycle">Lifecycle</a><ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bandstats-a-separate-smaller-cache"><code class="docutils literal notranslate"><span class="pre">BandStats</span></code> — a separate, smaller cache</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#decoded-netcdf-bands-below-the-dataset">Decoded netCDF bands — below the dataset</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#threading">Threading</a></li>

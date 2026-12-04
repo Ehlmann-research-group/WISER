@@ -291,8 +291,15 @@ Most items verified. Outstanding items:
 
 - Multi-threaded band math — not yet verified.
 - All panes / zoom — not yet verified.
-- Has wavelengths — not yet verified (some PDS4 files lack wavelength metadata;
-  a prompt to upload wavelengths from a text file is planned).
+- Has wavelengths — verified as absent: the PDS4 driver reads no wavelengths
+  from a label, so a PDS4 product opens with band numbers. Verified for the CRISM
+  ATO bundle (`urn:nasa:pds:crism_ato_s_iof_lml`): its label only references a
+  separate wavelength-table product, and opening the `.img` beside it (ENVI,
+  `<name>.hdr`) gives the wavelengths. Opening the label logs a warning, and in
+  an interactive open shows a message, pointing at that `.img`
+  (`src/tests/test_pds4_envi_wavelength_hint.py`). Reading wavelengths from a
+  label's spectral dictionary or a referenced table is not implemented (#148);
+  a prompt to upload wavelengths from a text file is planned.
 - Has all metadata — partial: data-ignore value detection added; upload
   wavelengths from file is planned (see below).
 - Georeferencing: loading and saving GCPs not yet verified.

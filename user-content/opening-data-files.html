@@ -585,6 +585,14 @@ world file.</p>
 <p>PDS3 products may have a <strong>detached label</strong> (<code class="docutils literal notranslate"><span class="pre">.lbl</span></code>) beside the data, or an
 <strong>attached label</strong> inside a single <code class="docutils literal notranslate"><span class="pre">.img</span></code>. Select the label when there is one.
 PDS4 products use an <code class="docutils literal notranslate"><span class="pre">.xml</span></code> label — select that.</p>
+<p>WISER reads no band wavelengths from a PDS4 label, so a PDS4 product opened
+through its <code class="docutils literal notranslate"><span class="pre">.xml</span></code> plots spectra against band number. Some products ship an ENVI
+header beside the data file that does list the wavelengths. CRISM PDS4 products
+(for example the CRISM ATO bundle, <code class="docutils literal notranslate"><span class="pre">urn:nasa:pds:crism_ato_s_iof_lml</span></code>) are like
+this: the label only references a separate wavelength-table product, while
+<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.hdr</span></code> beside <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.img</span></code> lists them. Open the <code class="docutils literal notranslate"><span class="pre">.img</span></code> instead to get
+wavelengths. WISER tells you when it opens a PDS4 label that has such a header
+beside its data file.</p>
 </section>
 </section>
 <hr class="docutils" />
@@ -647,6 +655,11 @@ session.</p>
 <p>If you save your session as a project, the specific sub-dataset you chose is
 recorded, so reopening the project restores exactly what you had rather than
 asking again.</p>
+<p>A NetCDF file with a single variable opens without asking. If that variable is
+packed, storing integers with a <code class="docutils literal notranslate"><span class="pre">scale_factor</span></code> and/or <code class="docutils literal notranslate"><span class="pre">add_offset</span></code>, WISER reads
+it in physical units, the same values you get when the variable is one of
+several in a file. A packing attribute that is not a single number stops the
+open with an error; see Troubleshooting below.</p>
 </section>
 <hr class="docutils" />
 <section id="troubleshooting">
@@ -658,6 +671,19 @@ resort try <strong>Try luck with GDAL</strong>.</p>
 </dd>
 <dt><strong>“Can’t find the raster file corresponding to …”</strong></dt><dd><p>You selected an ENVI header or a <code class="docutils literal notranslate"><span class="pre">.tfw</span></code> world file, but the matching data file
 is not beside it. The message lists the filenames WISER looked for.</p>
+</dd>
+<dt><strong>“Unrecognized wavelength unit …”</strong></dt><dd><p>The header’s <code class="docutils literal notranslate"><span class="pre">wavelength</span> <span class="pre">units</span></code> value is not one WISER knows, and the message
+names it. WISER accepts, ignoring case, <code class="docutils literal notranslate"><span class="pre">Nanometers</span></code>, <code class="docutils literal notranslate"><span class="pre">Micrometers</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Microns</span></code>, <code class="docutils literal notranslate"><span class="pre">Millimeters</span></code>, <code class="docutils literal notranslate"><span class="pre">Centimeters</span></code>, <code class="docutils literal notranslate"><span class="pre">Meters</span></code>, <code class="docutils literal notranslate"><span class="pre">Angstroms</span></code>, <code class="docutils literal notranslate"><span class="pre">Wavenumber</span></code>,
+<code class="docutils literal notranslate"><span class="pre">GHz</span></code>, <code class="docutils literal notranslate"><span class="pre">MHz</span></code>, the abbreviations <code class="docutils literal notranslate"><span class="pre">nm</span></code>, <code class="docutils literal notranslate"><span class="pre">um</span></code>, <code class="docutils literal notranslate"><span class="pre">mm</span></code>, <code class="docutils literal notranslate"><span class="pre">cm</span></code> and <code class="docutils literal notranslate"><span class="pre">m</span></code>, and <code class="docutils literal notranslate"><span class="pre">µm</span></code>
+written with either the micro sign or the Greek letter mu. Edit the header to
+one of these and open the file again. <code class="docutils literal notranslate"><span class="pre">Unknown</span></code>, in any case, is not an error:
+the file opens without wavelengths and its bands are numbered.</p>
+</dd>
+<dt><strong>“netCDF variable … which is not a single number, so WISER cannot unpack it”</strong></dt><dd><p>The variable’s <code class="docutils literal notranslate"><span class="pre">scale_factor</span></code> or <code class="docutils literal notranslate"><span class="pre">add_offset</span></code> attribute is text or an array
+rather than one number, so WISER cannot convert the stored values to physical
+units. Fix the attribute in the file, for example with <code class="docutils literal notranslate"><span class="pre">ncatted</span></code>, and open it
+again.</p>
 </dd>
 <dt><strong>The file opens, but as the wrong kind of data</strong></dt><dd><p>Open it again with the file type set explicitly instead of <strong>All supported
 files</strong>.</p>

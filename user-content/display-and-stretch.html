@@ -642,12 +642,16 @@ showing that dataset with those bands.</p>
 <h3>Stretch types<a class="headerlink" href="#stretch-types" title="Link to this heading">#</a></h3>
 <p><strong>Full Linear Stretch</strong> — maps each band’s own minimum and maximum to 0 and
 255. Usually too flat to be useful, because a single bright outlier compresses
-everything else.</p>
+everything else. The minimum and maximum are those of the band’s finite values;
+NaN and infinite pixels do not count.</p>
 <p><strong>Linear Stretch</strong> — maps a range <code class="docutils literal notranslate"><span class="pre">[low,</span> <span class="pre">high]</span></code> you choose to 0–255, clipping
-outside it. Set the endpoints with the sliders or by typing values. The <strong>2.5%
-linear</strong> and <strong>5% linear</strong> buttons choose the endpoints for you, excluding that
-percentage of extreme values split evenly between the tails. <strong>A 2.5% linear
-stretch is the right default for almost any scene.</strong></p>
+outside it. Set the endpoints with the sliders or by typing values into
+<strong>Stretch Low</strong> and <strong>Stretch High</strong>; a typed value applies when you press
+Enter, press Tab or click elsewhere. Values are shown to six decimal places, and
+typing the value shown for the minimum or maximum selects that bound exactly.
+The <strong>2.5% linear</strong> and <strong>5% linear</strong> buttons choose the endpoints for you,
+excluding that percentage of extreme values split evenly between the tails.
+<strong>A 2.5% linear stretch is the right default for almost any scene.</strong></p>
 <p><strong>Equalize Stretch</strong> — histogram equalization. Redistributes values so the
 output is uniformly dense across the display range, maximizing apparent detail
 everywhere but destroying any linear relationship between brightness and value.
@@ -670,6 +674,12 @@ coordinate system, not radiance.</p>
 <p>In RGB mode all three channels use the <strong>same stretch type</strong>: you cannot mix a
 linear red channel with an equalized green one. The <em>parameters</em> of each
 channel are independent.</p>
+<p>A band with no range to stretch, because every pixel holds the same value or
+no pixel holds a finite value, is left unstretched under a linear or equalize
+stretch and displays as it does with no stretch, at the bottom of its channel. Its
+<strong>Stretch Low</strong>, <strong>Stretch High</strong>, <strong>Minimum</strong> and <strong>Maximum</strong> controls and its
+<strong>Apply</strong> and <strong>Reset</strong> buttons are disabled, and the other channels stretch as
+usual.</p>
 <div class="warning admonition">
 <p class="admonition-title">A known rough edge</p>
 <p>Applying a stretch and then changing the same view between <strong>Grayscale</strong> and
@@ -692,7 +702,9 @@ shadows without blowing out the highlights.</p>
 <section id="minimum-and-maximum-limits">
 <h3>Minimum and maximum limits<a class="headerlink" href="#minimum-and-maximum-limits" title="Link to this heading">#</a></h3>
 <p>The <strong>Minimum</strong> and <strong>Maximum</strong> boxes for each channel restrict which values
-are considered at all.</p>
+are considered at all. <strong>Apply</strong> uses the typed limits and <strong>Reset</strong> returns to
+the band’s own minimum and maximum. A limit that is not a number, or a Minimum
+that is not below the Maximum, is reported and the limits stay as they were.</p>
 <div class="admonition important">
 <p class="admonition-title">Important</p>
 <p>Values outside the min/max limits are <strong>filtered out</strong>, not clamped. They are

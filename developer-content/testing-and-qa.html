@@ -846,8 +846,15 @@ may not report that views can be linked.</p></li>
 <ul class="simple">
 <li><p>Multi-threaded band math — not yet verified.</p></li>
 <li><p>All panes / zoom — not yet verified.</p></li>
-<li><p>Has wavelengths — not yet verified (some PDS4 files lack wavelength metadata;
-a prompt to upload wavelengths from a text file is planned).</p></li>
+<li><p>Has wavelengths — verified as absent: the PDS4 driver reads no wavelengths
+from a label, so a PDS4 product opens with band numbers. Verified for the CRISM
+ATO bundle (<code class="docutils literal notranslate"><span class="pre">urn:nasa:pds:crism_ato_s_iof_lml</span></code>): its label only references a
+separate wavelength-table product, and opening the <code class="docutils literal notranslate"><span class="pre">.img</span></code> beside it (ENVI,
+<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.hdr</span></code>) gives the wavelengths. Opening the label logs a warning, and in
+an interactive open shows a message, pointing at that <code class="docutils literal notranslate"><span class="pre">.img</span></code>
+(<code class="docutils literal notranslate"><span class="pre">src/tests/test_pds4_envi_wavelength_hint.py</span></code>). Reading wavelengths from a
+label’s spectral dictionary or a referenced table is not implemented (#148);
+a prompt to upload wavelengths from a text file is planned.</p></li>
 <li><p>Has all metadata — partial: data-ignore value detection added; upload
 wavelengths from file is planned (see below).</p></li>
 <li><p>Georeferencing: loading and saving GCPs not yet verified.</p></li>
