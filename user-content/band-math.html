@@ -635,9 +635,15 @@ tolerance <strong>± nm</strong> (default <strong>10 nm</strong>).</p></li>
 <p>WISER binds the band whose center is nearest the wavelength among the bands
 within the tolerance, and shows that band, with its actual wavelength, in the
 (now read-only) band list, for example <strong>Band 64: 857.45 nm</strong>.</p>
-<p>If no band lies within the tolerance, or the dataset has no band wavelengths,
-nothing is bound: the reason appears in red under the row and in the result
-line, and <strong>OK</strong> refuses to run. WISER never falls back to a more distant band.
+<p>Bands flagged bad in the dataset’s bad-band list are skipped: if the nearest
+band is bad, WISER binds the nearest good band within the tolerance instead.
+Near the water-absorption features around 1400 and 1900 nm that band can lie
+farther from the wavelength than the bad one, so check the band it reports.
+Binding by band number is unaffected and can still choose a bad band.</p>
+<p>If no band lies within the tolerance, every band within it is flagged bad, or
+the dataset has no band wavelengths, nothing is bound: the reason appears in
+red under the row and in the result line, and <strong>OK</strong> refuses to run. WISER
+never falls back to a more distant band.
 Widen the tolerance only if you accept the band it reports.</p>
 <p>The 10 nm default is about one band spacing of common imaging spectrometers
 (AVIRIS-NG about 5 nm, EMIT about 7.4 nm, AVIRIS-classic about 10 nm), so on
@@ -717,7 +723,8 @@ folder</strong>.</p>
 in turn.</p></li>
 <li><p>For a batch band variable, pick the band by <strong>index</strong> or by <strong>wavelength</strong>
 with a tolerance. Choose wavelength when the files come from different
-sensors or have different band counts.</p></li>
+sensors or have different band counts. Wavelength binding skips each file’s
+bad bands, as described above.</p></li>
 <li><p>Set an <strong>output folder</strong> and a <strong>result suffix</strong>.</p></li>
 <li><p>Choose whether results are <strong>loaded into WISER</strong> as well as written to disk.
 For a large batch you usually do not want a hundred datasets open.</p></li>

@@ -624,7 +624,18 @@ EPS, PDF, PNG or SVG at 72, 100 or 300 dpi</p></li>
 <li><p><strong>Right-click an ROI ▸ Export ROI…</strong> — one ROI as GeoJSON</p></li>
 <li><p>Image context menu ▸ <strong>Export all ROIs…</strong> — every ROI at once</p></li>
 </ul>
-<p>Read them back with <strong>File ▸ Import regions of interest…</strong>.</p>
+<p>The GeoJSON is in WGS84 longitude and latitude (RFC 7946), from the
+georeferencing of the image you right-clicked, so it opens in place in GIS
+software; each polygon’s outer ring runs counter-clockwise, as RFC 7946 asks.
+WISER refuses to export ROIs from an image that is not georeferenced.
+For an image on another body, such as Mars, WISER asks first, then writes
+longitude and latitude in the image’s own geographic coordinate system with a
+<code class="docutils literal notranslate"><span class="pre">crs</span></code> member naming it. <strong>File ▸ Import regions of interest…</strong> converts a
+file’s coordinates onto the image in the active Main View tile, so an exported
+file comes back in place. It refuses a file none of whose coordinates falls on
+that image, such as one from an older WISER version, which wrote pixel
+coordinates. See
+<a class="reference internal" href="regions-of-interest.html"><span class="doc">Regions of Interest</span></a>.</p>
 </section>
 <hr class="docutils" />
 <section id="saving-the-session">

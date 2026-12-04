@@ -590,7 +590,7 @@ in every pane at once.</p>
 <td><p>Creates a new single-band dataset, 1 inside the ROI and 0 outside — usable directly in band math</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>Export ROI…</strong></p></td>
-<td><p>Writes the ROI geometry as GeoJSON</p></td>
+<td><p>Writes the ROI geometry as GeoJSON, in longitude and latitude (see <a class="reference internal" href="#persistence">Persistence</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><strong>Export all spectra in ROI…</strong></p></td>
 <td><p>Writes every pixel’s spectrum to an ASCII file</p></td>
@@ -613,7 +613,8 @@ in every pane at once.</p>
 </figure>
 <p>Session-wide equivalents:</p>
 <ul class="simple">
-<li><p><strong>File ▸ Import regions of interest…</strong> — read ROIs from a GeoJSON file</p></li>
+<li><p><strong>File ▸ Import regions of interest…</strong> — read ROIs from a GeoJSON file onto
+the image in the active Main View tile (see <a class="reference internal" href="#persistence">Persistence</a>)</p></li>
 <li><p>Image context menu ▸ <strong>Export all ROIs…</strong> — write every ROI at once</p></li>
 </ul>
 <figure class="align-center">
@@ -672,7 +673,32 @@ where on the ground it lives.</p>
 save, its average spectrum is kept as a <strong>snapshot</strong>: it still plots, but WISER
 can no longer recompute it from the image.</p>
 <p>GeoJSON export is the route for taking ROIs to GIS software or to a colleague
-not using WISER.</p>
+not using WISER. WISER writes RFC 7946 GeoJSON: WGS84 longitude and latitude
+in degrees, mapped through the geotransform and coordinate system of the dataset
+in the view you right-clicked. Each pixel is exported as the square of its four
+corners, a rectangle by its outer corners, and a polygon by its vertices. Each
+ring starts at the selection’s first corner or vertex and runs
+counter-clockwise in longitude and latitude, as RFC 7946 asks. An
+image that is not georeferenced has no longitude or latitude, so WISER refuses
+the export and says why.</p>
+<p>An image on another body, such as Mars, has no transformation to WGS84. WISER
+warns that the file will not line up with Earth maps and asks before exporting.
+If you go ahead, the file holds longitude and latitude in the image’s own
+geographic coordinate system, named by a <code class="docutils literal notranslate"><span class="pre">crs</span></code> member that GDAL and QGIS read.</p>
+<p>Importing places the ROIs on the image in the active Main View tile (or the
+tile you right-clicked for <strong>Import ROIs…</strong>): WISER converts each coordinate
+from the file’s coordinate system to that image’s pixels. A file with no <code class="docutils literal notranslate"><span class="pre">crs</span></code>
+member is WGS84 longitude and latitude. Vertices are rounded to the nearest
+pixel corner, and a point selects the pixel it falls in, so a file WISER
+exported comes back as the same selections on the same image. A pixel square
+always comes back as a single-pixel selection, even if it was drawn as a
+one-pixel rectangle. WISER refuses the import, and creates no ROI, when the
+image is not georeferenced, when the file’s coordinate system cannot be
+transformed to the image’s (for example a Mars file onto an Earth image), or
+when none of the file’s coordinates falls on the image. The last catches a
+GeoJSON file written by an older WISER version, which holds pixel coordinates
+rather than longitude and latitude. An ROI only partly on the image is
+imported.</p>
 </section>
 <hr class="docutils" />
 <section id="see-also">
