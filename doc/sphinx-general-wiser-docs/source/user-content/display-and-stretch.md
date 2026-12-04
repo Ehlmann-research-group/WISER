@@ -145,13 +145,17 @@ showing that dataset with those bands.
 
 **Full Linear Stretch** — maps each band's own minimum and maximum to 0 and
 255. Usually too flat to be useful, because a single bright outlier compresses
-everything else.
+everything else. The minimum and maximum are those of the band's finite values;
+NaN and infinite pixels do not count.
 
 **Linear Stretch** — maps a range `[low, high]` you choose to 0–255, clipping
-outside it. Set the endpoints with the sliders or by typing values. The **2.5%
-linear** and **5% linear** buttons choose the endpoints for you, excluding that
-percentage of extreme values split evenly between the tails. **A 2.5% linear
-stretch is the right default for almost any scene.**
+outside it. Set the endpoints with the sliders or by typing values into
+**Stretch Low** and **Stretch High**; a typed value applies when you press
+Enter, press Tab or click elsewhere. Values are shown to six decimal places, and
+typing the value shown for the minimum or maximum selects that bound exactly.
+The **2.5% linear** and **5% linear** buttons choose the endpoints for you,
+excluding that percentage of extreme values split evenly between the tails.
+**A 2.5% linear stretch is the right default for almost any scene.**
 
 **Equalize Stretch** — histogram equalization. Redistributes values so the
 output is uniformly dense across the display range, maximizing apparent detail
@@ -180,6 +184,13 @@ In RGB mode all three channels use the **same stretch type**: you cannot mix a
 linear red channel with an equalized green one. The *parameters* of each
 channel are independent.
 
+A band with no range to stretch, because every pixel holds the same value or
+no pixel holds a finite value, is left unstretched under a linear or equalize
+stretch and displays as it does with no stretch, at the bottom of its channel. Its
+**Stretch Low**, **Stretch High**, **Minimum** and **Maximum** controls and its
+**Apply** and **Reset** buttons are disabled, and the other channels stretch as
+usual.
+
 ```{admonition} A known rough edge
 :class: warning
 Applying a stretch and then changing the same view between **Grayscale** and
@@ -202,7 +213,9 @@ shadows without blowing out the highlights.
 ### Minimum and maximum limits
 
 The **Minimum** and **Maximum** boxes for each channel restrict which values
-are considered at all.
+are considered at all. **Apply** uses the typed limits and **Reset** returns to
+the band's own minimum and maximum. A limit that is not a number, or a Minimum
+that is not below the Maximum, is reported and the limits stay as they were.
 
 ```{important}
 Values outside the min/max limits are **filtered out**, not clamped. They are

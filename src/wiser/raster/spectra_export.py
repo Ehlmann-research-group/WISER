@@ -108,7 +108,7 @@ def export_roi_pixel_spectra(
             f.write("\n")
 
 
-def export_spectrum_list(filename: str, spectra: List[Spectrum], missing_value=9999):
+def export_spectrum_list(filename: str, spectra: List[Spectrum]):
     """
     Export the specified list of spectra, to a tab-delimited text file.
     The file format is as follows:
@@ -128,8 +128,9 @@ def export_spectrum_list(filename: str, spectra: List[Spectrum], missing_value=9
 
     *   All subsequent columns contain values from the spectra (wavelengths or
         band indexes, and the corresponding values).  If some spectra have
-        fewer values than other spectra, the missing_value (default 9999) is
-        used to flag that there is no value there.
+        fewer values than other spectra, both of a shorter spectrum's fields
+        are left blank in the rows past its end; ``import_spectra_text``
+        reads a blank value as the end of that spectrum.
 
     *   NaN values are written as the string "NaN".
 
@@ -211,7 +212,7 @@ def export_spectrum_list(filename: str, spectra: List[Spectrum], missing_value=9
                     f.write(f"{all_bands[i][rownum]}\t{value}")
 
                 else:
-                    f.write(f"{missing_value}\t{missing_value}")
+                    f.write("\t")
 
             f.write("\n")
 
@@ -251,7 +252,7 @@ class ImportedSpectrumData:
 
     def set_wavelength_unit(self, wavelength_unit):
         if wavelength_unit is not None:
-            # Verify that the unit is recognized.  This will throw a KeyError
+            # Verify that the unit is recognized.  This will throw a ValueError
             # if the unit is unrecognized.
             get_spectral_unit(wavelength_unit)
 

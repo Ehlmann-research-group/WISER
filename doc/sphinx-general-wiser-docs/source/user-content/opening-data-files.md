@@ -86,6 +86,15 @@ PDS3 products may have a **detached label** (`.lbl`) beside the data, or an
 **attached label** inside a single `.img`. Select the label when there is one.
 PDS4 products use an `.xml` label — select that.
 
+WISER reads no band wavelengths from a PDS4 label, so a PDS4 product opened
+through its `.xml` plots spectra against band number. Some products ship an ENVI
+header beside the data file that does list the wavelengths. CRISM PDS4 products
+(for example the CRISM ATO bundle, `urn:nasa:pds:crism_ato_s_iof_lml`) are like
+this: the label only references a separate wavelength-table product, while
+`<name>.hdr` beside `<name>.img` lists them. Open the `.img` instead to get
+wavelengths. WISER tells you when it opens a PDS4 label that has such a header
+beside its data file.
+
 ---
 
 ## Formats WISER opens
@@ -124,6 +133,12 @@ If you save your session as a project, the specific sub-dataset you chose is
 recorded, so reopening the project restores exactly what you had rather than
 asking again.
 
+A NetCDF file with a single variable opens without asking. If that variable is
+packed, storing integers with a `scale_factor` and/or `add_offset`, WISER reads
+it in physical units, the same values you get when the variable is one of
+several in a file. A packing attribute that is not a single number stops the
+open with an error; see Troubleshooting below.
+
 ---
 
 ## Troubleshooting
@@ -136,6 +151,21 @@ asking again.
 **"Can't find the raster file corresponding to ..."**
 : You selected an ENVI header or a `.tfw` world file, but the matching data file
   is not beside it. The message lists the filenames WISER looked for.
+
+**"Unrecognized wavelength unit ..."**
+: The header's `wavelength units` value is not one WISER knows, and the message
+  names it. WISER accepts, ignoring case, `Nanometers`, `Micrometers`,
+  `Microns`, `Millimeters`, `Centimeters`, `Meters`, `Angstroms`, `Wavenumber`,
+  `GHz`, `MHz`, the abbreviations `nm`, `um`, `mm`, `cm` and `m`, and `µm`
+  written with either the micro sign or the Greek letter mu. Edit the header to
+  one of these and open the file again. `Unknown`, in any case, is not an error:
+  the file opens without wavelengths and its bands are numbered.
+
+**"netCDF variable ... which is not a single number, so WISER cannot unpack it"**
+: The variable's `scale_factor` or `add_offset` attribute is text or an array
+  rather than one number, so WISER cannot convert the stored values to physical
+  units. Fix the attribute in the file, for example with `ncatted`, and open it
+  again.
 
 **The file opens, but as the wrong kind of data**
 : Open it again with the file type set explicitly instead of **All supported

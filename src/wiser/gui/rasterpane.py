@@ -434,7 +434,7 @@ class RasterPane(QWidget):
             ":/icons/zoom-in.svg",
             self.tr("Zoom in"),
             self,
-            QKeySequence.ZoomIn,
+            QKeySequence.keyBindings(QKeySequence.ZoomIn) + [QKeySequence("Ctrl+=")],
         )
         self._act_zoom_in.triggered.connect(self._on_zoom_in)
 
@@ -475,7 +475,7 @@ class RasterPane(QWidget):
             ":/icons/add-roi.svg",
             self.tr("Add new Region of Interest"),
             self,
-            QKeySequence.ZoomIn,
+            [QKeySequence("Ctrl+Shift+R")],
         )
         self._act_create_roi.triggered.connect(self._on_create_roi)
 
