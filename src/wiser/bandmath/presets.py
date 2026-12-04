@@ -8,8 +8,8 @@ AVIRIS-NG, AVIRIS-classic, ...).  Wavelengths are in nm.  NDWI and MSI use the
 wavelengths given in their sources; NDVI and SAVI use 660 nm (red) and 860 nm
 (NIR) as narrow-band equivalents of the broad red and NIR bands of the original
 formulation.  A band is chosen as the nearest band within a tolerance of the
-reference wavelength; when no band lies within the tolerance, resolution raises
-instead of choosing a more distant band.
+reference wavelength that the dataset does not flag bad; when no such band lies
+within the tolerance, resolution raises instead of choosing a more distant band.
 """
 
 from dataclasses import dataclass

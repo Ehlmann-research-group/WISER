@@ -31,7 +31,7 @@ from wiser.gui.permanent_plugins.pca_plugin import PCAPlugin
 from wiser.gui.sav_golay import SavGolayPlugin
 from wiser.gui.spectral_angle_mapper_tool import SAMTool
 from wiser.gui.spectral_feature_fitting_tool import SFFTool
-from wiser.raster import RasterDataSet, roi_export
+from wiser.raster import RasterDataSet
 from wiser.raster.data_cache import DataCache
 from wiser.raster.dataset import GeographicLinkState, reference_pixel_to_target_pixel_ds
 from wiser.raster.selection import SinglePixelSelection
@@ -1096,19 +1096,8 @@ class DataVisualizerApp(QMainWindow):
         self.restoreState(settings.value("window-state"))
 
     def import_regions_of_interest(self):
-        selected = QFileDialog.getOpenFileName(
-            self,
-            self.tr("Import Regions of Interest"),
-            self._app_state.get_current_dir(),
-            self.tr("GeoJSON files (*.geojson);;All Files (*)"),
-        )
-
-        if selected[0]:
-            rois = roi_export.import_geojson_file_to_rois(selected[0])
-            for roi in rois:
-                self._app_state.add_roi(roi, make_name_unique=True)
-
-            # self.roi_selection_changed.emit(None, None)
+        """Imports ROIs from a GeoJSON file onto the dataset of the Main View's active tile."""
+        self._main_view._on_import_regions_of_interest(self._main_view.get_active_rasterview())
 
     def import_spectra_from_textfile(self):
         selected = QFileDialog.getOpenFileName(

@@ -29,6 +29,7 @@ from wiser.raster.dataset import (
     transform_geo_coord,
 )
 from wiser.raster.dataset import DisplayBands, find_display_bands
+from wiser.raster.mosaic_ingestion import is_dataset_georeferenced
 from wiser.raster.roi import RegionOfInterest
 from wiser.raster.selection import SelectionType, SinglePixelSelection
 from wiser.raster.spectra_export import export_roi_pixel_spectra
@@ -1914,7 +1915,44 @@ class RasterPane(QWidget):
         spectrum = ROIAverageSpectrum(rasterview.get_raster_data(), roi)
         self._app_state.set_active_spectrum(spectrum)
 
+    def _roi_export_non_earth_crs(self, dataset: RasterDataSet) -> Tuple[bool, bool]:
+        """
+        Returns ``(proceed, non_earth_crs)`` for exporting ROIs drawn on
+        ``dataset`` to GeoJSON.  ``proceed`` is False, and nothing is to be
+        exported, when ``dataset`` is not georeferenced (after telling the user
+        why) or the user cancels.  ``non_earth_crs`` is the argument for the
+        export: False for an Earth CRS, True when its CRS has no transformation
+        to WGS84 and the user confirms the export.
+        """
+        if not is_dataset_georeferenced(dataset):
+            QMessageBox.warning(
+                self,
+                self.tr("Cannot Export ROIs"),
+                self.tr(
+                    'Dataset "{0}" is not georeferenced, so its ROIs cannot be exported to GeoJSON, '
+                    "which records longitude and latitude."
+                ).format(dataset.get_name()),
+            )
+            return (False, False)
+        if roi_export.has_wgs84_transformation(dataset.get_spatial_ref()):
+            return (True, False)
+        result = QMessageBox.question(
+            self,
+            self.tr("Export ROIs in a Non-Earth CRS?"),
+            self.tr(
+                'The CRS "{0}" of dataset "{1}" is not an Earth CRS, so the GeoJSON file will be in '
+                "longitude and latitude of that CRS, not WGS84, and will not line up with Earth maps.  "
+                "Export anyway?"
+            ).format(dataset.get_spatial_ref().GetName(), dataset.get_name()),
+        )
+        return (result == QMessageBox.Yes, True)
+
     def _on_export_region_of_interest(self, roi: RegionOfInterest, rasterview: RasterView) -> None:
+        dataset = rasterview.get_raster_data()
+        proceed, non_earth_crs = self._roi_export_non_earth_crs(dataset)
+        if not proceed:
+            return
+
         selected = QFileDialog.getSaveFileName(
             self,
             self.tr("Export Region of Interest:  {0}").format(roi.get_name()),
@@ -1923,7 +1961,7 @@ class RasterPane(QWidget):
         )
 
         if selected[0]:
-            roi_export.export_roi_to_geojson_file(roi, selected[0])
+            roi_export.export_roi_to_geojson_file(roi, dataset, selected[0], non_earth_crs=non_earth_crs)
 
     def _on_export_roi_pixel_spectra(self, roi: RegionOfInterest, rasterview: RasterView) -> None:
         # If the ROI has a lot of pixels, confirm with the user.
