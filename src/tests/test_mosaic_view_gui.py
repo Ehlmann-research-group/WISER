@@ -5,11 +5,14 @@ then assert the :class:`MosaicView` overlay geometry cache populates and invalid
 correctly. The overlap-geometry math itself is unit-tested in
 ``test_mosaic_controller.py``; here we check the GUI wiring end to end.
 """
+
 import os
 import tempfile
 import unittest
+from concurrent.futures import Future
 from unittest import mock
 
+import shiboken6
 from osgeo import gdal, osr
 from PySide6.QtCore import QPointF, QRect, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
@@ -519,6 +522,44 @@ class TestMosaicViewGui(unittest.TestCase):
             self.assertLessEqual(len(view._tile_cache), 8)
 
         self.test_model.close_seamless_mosaic_dialog()
+
+    # -- teardown with a read in flight (#917) --------------------------------
+
+    def _view_with_inflight_read(self):
+        """A bare view whose single tile read is held in a caller-controlled future."""
+        future = Future()
+        services = mock.Mock()
+        services.scheduler.submit_thread.return_value = future
+        geom = mock.Mock()
+        geom.GetEnvelope.return_value = (0.0, 1000.0, 0.0, 1000.0)
+        controller = mock.Mock()
+        controller.get_target_crs.return_value = "target-wkt"
+        controller.visible_scene_footprints_in_common_crs.return_value = [(mock.Mock(), geom)]
+        controller.get_resample_alg.return_value = gdal.GRA_NearestNeighbour
+        controller.get_common_grid.return_value.geotransform = None
+        view = MosaicView(controller=controller, app_services=services)
+        view.resize(256, 256)
+        view._start_pixel_read()
+        services.scheduler.submit_thread.assert_called_once()
+        return view, future
+
+    def test_running_read_finishing_after_view_deleted_is_dropped(self):
+        view, future = self._view_with_inflight_read()
+        self.assertTrue(future.set_running_or_notify_cancel())
+        applied = []
+        view._read_ready.connect(applied.append)
+
+        shiboken6.delete(view)
+        with self.assertNoLogs("concurrent.futures", level="ERROR"):
+            future.set_result([])
+        QTest.qWait(10)
+        self.assertEqual(applied, [])
+
+    def test_pending_read_is_cancelled_when_view_deleted(self):
+        view, future = self._view_with_inflight_read()
+        with self.assertNoLogs("concurrent.futures", level="ERROR"):
+            shiboken6.delete(view)
+        self.assertTrue(future.cancelled())
 
 
 if __name__ == "__main__":
