@@ -1999,7 +1999,9 @@ class RasterPane(QWidget):
 
         selected = QFileDialog.getSaveFileName(
             self,
-            self.tr("Export Region of Interest:  {0}").format(roi.get_name()),
+            self.tr('Export Region of Interest:  {0} (placed on "{1}")').format(
+                roi.get_name(), dataset.get_name()
+            ),
             self._app_state.get_current_dir(),
             self.tr("GeoJSON files (*.geojson);;All Files (*)"),
         )

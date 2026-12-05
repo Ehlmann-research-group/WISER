@@ -106,7 +106,11 @@ Session-wide equivalents:
 
 - **File ▸ Import regions of interest...** — read ROIs from a GeoJSON file onto
   the image in the active Main View tile (see [Persistence](#persistence))
-- Image context menu ▸ **Export all ROIs...** — write every ROI at once
+- Image context menu ▸ **Export all ROIs...** — write every ROI at once, placed
+  on the image you right-clicked. WISER does not record which image an ROI was
+  drawn on, so an ROI drawn on a different image is written as if it had been
+  drawn on this one; WISER asks before exporting. Export such an ROI with
+  **Export ROI...** from the image it was drawn on.
 
 :::{figure} ../_static/tutorials/t3_roi_spectra.png
 :width: 60%

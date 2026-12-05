@@ -134,15 +134,21 @@ def model():
     m.close_app()
 
 
-def _export_from_gui(model, monkeypatch, path, export):
-    """Run ``export`` on main view tile (0, 0) with the save dialog answering ``path``."""
+def _export_from_gui(model, monkeypatch, path, export, answer=rasterpane.QMessageBox.Yes, questions=None):
+    """
+    Run ``export`` on main view tile (0, 0) with the save dialog answering ``path``
+    and every question answering ``answer``; the questions asked are appended to
+    ``questions``.
+    """
     dialogs, warnings = [], []
+    questions = [] if questions is None else questions
     monkeypatch.setattr(
         rasterpane.QFileDialog,
         "getSaveFileName",
         lambda *args: dialogs.append(args) or (str(path), ""),
     )
     monkeypatch.setattr(rasterpane.QMessageBox, "warning", lambda *args: warnings.append(args))
+    monkeypatch.setattr(rasterpane.QMessageBox, "question", lambda *args: questions.append(args) or answer)
     roi = _rect_roi()
     model.app_state.add_roi(roi)
     export(model.main_view, roi, model.get_main_view_rv((0, 0)))
@@ -167,6 +173,36 @@ def test_gui_export_writes_longitude_latitude(model, monkeypatch, tmp_path, expo
 
     assert warnings == []
     assert _ring(path) == _corners(_EPSG4087, [(10, 20), (12, 20), (12, 23), (10, 23)])
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("export", _EXPORTS)
+def test_gui_export_names_the_dataset_that_places_the_rois(model, monkeypatch, tmp_path, export):
+    dataset = model.load_dataset(str(_EPSG4087))
+    model.set_main_view_rv((0, 0), dataset.get_id())
+    questions = []
+
+    dialogs, _ = _export_from_gui(
+        model, monkeypatch, tmp_path / "rois.geojson", _EXPORTS[export], questions=questions
+    )
+
+    assert f'(placed on "{dataset.get_name()}")' in dialogs[0][1]
+    placement = [q for q in questions if "placed at its pixel positions" in q[2]]
+    assert len(placement) == int(export == "all")
+    if placement:
+        assert f'"{dataset.get_name()}"' in placement[0][2]
+
+
+@pytest.mark.integration
+def test_gui_export_all_declined_writes_nothing(model, monkeypatch, tmp_path):
+    dataset = model.load_dataset(str(_EPSG4087))
+    model.set_main_view_rv((0, 0), dataset.get_id())
+    path = tmp_path / "rois.geojson"
+
+    dialogs, _ = _export_from_gui(model, monkeypatch, path, _EXPORTS["all"], answer=rasterpane.QMessageBox.No)
+
+    assert dialogs == []
+    assert not path.exists()
 
 
 @pytest.mark.integration
@@ -578,17 +614,15 @@ def test_gui_export_from_a_non_earth_dataset_asks_first(model, monkeypatch, tmp_
     model.set_main_view_rv((0, 0), dataset.get_id())
     path = tmp_path / "rois.geojson"
     questions = []
-    monkeypatch.setattr(
-        rasterpane.QMessageBox,
-        "question",
-        lambda *args: questions.append(args)
-        or (rasterpane.QMessageBox.Yes if confirm else rasterpane.QMessageBox.No),
+    answer = rasterpane.QMessageBox.Yes if confirm else rasterpane.QMessageBox.No
+
+    dialogs, warnings = _export_from_gui(
+        model, monkeypatch, path, _EXPORTS[export], answer=answer, questions=questions
     )
 
-    dialogs, warnings = _export_from_gui(model, monkeypatch, path, _EXPORTS[export])
-
     assert warnings == []
-    assert len(questions) == 1 and "not an Earth CRS" in questions[0][2]
+    assert "not an Earth CRS" in questions[0][2]
+    assert len(questions) == (2 if confirm and export == "all" else 1)
     assert len(dialogs) == int(confirm)
     assert path.exists() == confirm
     if confirm:
