@@ -30,6 +30,11 @@ or **Help ▸ About WISER** on Windows and Linux.
   area stays blank after you click **Create Plot**, resize the scatter-plot
   window slightly and it redraws.
 
+**Quitting WISER waits for running tasks to finish.**
+: If you quit while a task such as spectral feature fitting is running, the
+  window stops responding until that task finishes (#918). Wait for running
+  tasks to finish before quitting.
+
 ### Opening data
 
 **Full EMIT granules are slow to display.**
@@ -45,18 +50,19 @@ or **Help ▸ About WISER** on Windows and Linux.
 
 ### Band math
 
-**Functions on very large cubes fail with an error.**
-: An expression that calls a function, such as `sin(d)`, fails with "Array of
-  shape ... does not match ... band(s)" when the cube is too large for WISER to
-  evaluate in one piece (#913); no wrong output is written. Run the expression
-  on a spatial or band subset small enough to fit in memory.
+**Functions cannot be used on very large cubes.**
+: WISER refuses an expression that calls a function, such as `sin(d)`, when the
+  cube is too large to evaluate in one piece, and says so before anything runs
+  (#913). Run the expression on a spatial or band subset small enough to fit in
+  memory.
 
 ### Regions of interest
 
 **Export all ROIs... places every ROI using the right-clicked image.**
-: An ROI drawn on a different image is written at wrong coordinates, with no
-  warning (#912). Export each ROI with **Export ROI...** from the image it was
-  drawn on.
+: WISER does not record which image an ROI was drawn on, so an ROI drawn on a
+  different image is written at wrong coordinates (#912). WISER asks before
+  exporting and names the image it uses. Export each ROI with **Export ROI...**
+  from the image it was drawn on.
 
 **GeoJSON files exported by earlier WISER versions no longer import.**
 : They hold pixel coordinates, not longitude and latitude, and WISER refuses
