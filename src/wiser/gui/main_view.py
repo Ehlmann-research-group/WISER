@@ -466,17 +466,29 @@ class MainViewWidget(RasterPane):
         if not proceed:
             return
 
+        # TODO(#912):  Export only the ROIs drawn on this dataset, once an ROI
+        #     records the dataset it was drawn on.
+        answer = QMessageBox.question(
+            self,
+            self.tr("Export All ROIs"),
+            self.tr(
+                'Every ROI is placed at its pixel positions on "{0}", using that dataset\'s '
+                "georeferencing.  An ROI drawn on a different image is placed as if it had been "
+                "drawn on this one.  Export all ROIs?"
+            ).format(dataset.get_name()),
+        )
+        if answer != QMessageBox.Yes:
+            return
+
         selected = QFileDialog.getSaveFileName(
             self,
-            self.tr("Export All Regions of Interest"),
+            self.tr('Export All Regions of Interest (placed on "{0}")').format(dataset.get_name()),
             self._app_state.get_current_dir(),
             self.tr("GeoJSON files (*.geojson);;All Files (*)"),
         )
 
         if selected[0]:
             all_rois = self._app_state.get_rois()
-            # TODO(donnie):  Find all ROIs compatible with the rasterview's
-            #     current data-set.
             roi_export.export_roi_list_to_geojson_file(
                 all_rois, dataset, selected[0], non_earth_crs=non_earth_crs
             )

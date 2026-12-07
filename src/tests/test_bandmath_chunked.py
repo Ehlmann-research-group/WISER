@@ -3,6 +3,8 @@
 import gc
 import shutil
 import tempfile
+from types import SimpleNamespace
+from unittest import mock
 
 import lark
 import numpy as np
@@ -11,7 +13,7 @@ from osgeo import gdal
 
 import tests.context  # noqa: F401
 
-from wiser.bandmath import VariableType, evaluator
+from wiser.bandmath import BandMathChunkedFunctionError, BandMathMemoryError, VariableType, evaluator
 from wiser.bandmath.analyzer import get_bandmath_expr_info
 from wiser.bandmath.functions import get_builtin_functions
 from wiser.raster.data_cache import DataCache
@@ -48,7 +50,10 @@ def _job(expr, dataset, cache):
 
 
 def _evaluate_one_band_per_chunk(job):
-    _, out_dataset, _, _ = evaluator.eval_singular_bandmath_expr_async(job, max_chunking_bytes=1)
+    return _read_written(evaluator.eval_singular_bandmath_expr_async(job, max_chunking_bytes=1)[1])
+
+
+def _read_written(out_dataset):
     path = out_dataset.get_filepaths()[0]
     # Release the writer's GDAL handle so the data reaches disk.
     del out_dataset
@@ -91,3 +96,44 @@ def test_evaluator_construction_error_propagates(temp_folder, monkeypatch):
     dataset.set_id(1)
     with pytest.raises(RuntimeError, match="evaluator construction failed"):
         evaluator.eval_singular_bandmath_expr_async(_job("d + 1", dataset, cache), max_chunking_bytes=1)
+
+
+def _patch_available(available_bytes):
+    return mock.patch("psutil.virtual_memory", return_value=SimpleNamespace(available=available_bytes))
+
+
+def _numpy_dataset(cache):
+    dataset = RasterDataLoader().dataset_from_numpy_array(CUBE.copy(), cache)
+    dataset.set_id(1)
+    return dataset
+
+
+@pytest.mark.parametrize("expr", ["sin(d)", "sin(d) + 1", "arctan2(d, 2) * d"])
+def test_function_call_refused_when_cube_splits_into_band_windows(temp_folder, expr):
+    cache = DataCache()
+    job = _job(expr, _numpy_dataset(cache), cache)
+    # The 96-byte result exceeds 50 bytes available, so each band window is one band.
+    with _patch_available(50):
+        with pytest.raises(
+            BandMathChunkedFunctionError, match=r"calls .*\(\), and the image cube is too large"
+        ):
+            evaluator.eval_singular_bandmath_expr(job)
+        with pytest.raises(BandMathMemoryError, match="spatial or band subset"):
+            evaluator.check_bandmath_memory(job)
+
+
+def test_function_call_allowed_when_one_band_window_holds_the_cube(temp_folder):
+    cache = DataCache()
+    job = _job("sin(d)", _numpy_dataset(cache), cache)
+    with _patch_available(10**12):
+        assert evaluator.select_bandmath_chunking(job)[0]
+        values = _read_written(evaluator.eval_singular_bandmath_expr(job)[1])
+    np.testing.assert_allclose(values, np.sin(CUBE), rtol=1e-6)
+
+
+def test_chunked_expression_without_function_still_evaluates(temp_folder):
+    cache = DataCache()
+    job = _job("d * 2 + 1", _numpy_dataset(cache), cache)
+    with _patch_available(50):
+        values = _read_written(evaluator.eval_singular_bandmath_expr(job)[1])
+    np.testing.assert_allclose(values, CUBE * 2 + 1, rtol=1e-6)

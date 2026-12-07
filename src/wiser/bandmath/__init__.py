@@ -9,6 +9,7 @@ from .types import (
     BandMathFunction,
     BandMathEvalError,
     BandMathMemoryError,
+    BandMathChunkedFunctionError,
 )
 from .parser import get_bandmath_variables, verify_bandmath_expr, bandmath_parses
 
@@ -21,4 +22,5 @@ __all__ = [
     "BandMathFunction",
     "BandMathEvalError",
     "BandMathMemoryError",
+    "BandMathChunkedFunctionError",
 ]
