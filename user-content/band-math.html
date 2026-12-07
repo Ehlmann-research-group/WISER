@@ -746,7 +746,10 @@ where it can. Before running, it estimates the memory the expression needs and
 refuses one that would need more than 80% of the memory available: the message
 gives the required and available memory in GB and suggests a spatial subset. In
 batch mode a file that would need too much is skipped and reported as an error
-for that file; the other files still run. Subset spatially before you start
+for that file; the other files still run. Functions such as <code class="docutils literal notranslate"><span class="pre">sin()</span></code> or a plugin
+function cannot yet be evaluated a few bands at a time, so WISER refuses an
+expression that calls one when the image cube is too large to evaluate in one
+piece; run it on a spatial or band subset. Subset spatially before you start
 (<strong>Save as…</strong>, Dimensions tab), and prefer <strong>Image Band</strong> operands to whole
 <strong>Image</strong> operands when the expression only needs a few bands.</p>
 </div>

@@ -615,7 +615,11 @@ in every pane at once.</p>
 <ul class="simple">
 <li><p><strong>File ▸ Import regions of interest…</strong> — read ROIs from a GeoJSON file onto
 the image in the active Main View tile (see <a class="reference internal" href="#persistence">Persistence</a>)</p></li>
-<li><p>Image context menu ▸ <strong>Export all ROIs…</strong> — write every ROI at once</p></li>
+<li><p>Image context menu ▸ <strong>Export all ROIs…</strong> — write every ROI at once, placed
+on the image you right-clicked. WISER does not record which image an ROI was
+drawn on, so an ROI drawn on a different image is written as if it had been
+drawn on this one; WISER asks before exporting. Export such an ROI with
+<strong>Export ROI…</strong> from the image it was drawn on.</p></li>
 </ul>
 <figure class="align-center">
 <a class="reference internal image-reference" href="../_images/t3_roi_spectra.png"><img alt="Mean spectra of three ROIs plotted together" src="../_images/t3_roi_spectra.png" style="width: 60%;" />
