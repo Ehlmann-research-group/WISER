@@ -5,10 +5,11 @@ in each one, and what the boxes and outlines drawn over the images mean. Read
 it before {doc}`Tutorial 1 <01-first-look>`, or come back to it whenever a pane
 is not doing what you expect.
 
-```{note}
-Screenshot to add: the main window with all four panes showing, each pane
-labelled (Context, main window, Zoom, Spectrum Plot).
-```
+:::{figure} ../_static/tutorials/nav_panes.png
+:width: 100%
+:align: center
+:alt: The WISER window with each pane outlined and labelled: Context and Dataset Info on the left, the main window in the centre, Zoom and Spectrum Plot on the right
+:::
 
 ---
 
@@ -63,10 +64,11 @@ Pinching on a trackpad does not zoom; use Cmd or Ctrl with a two-finger drag
 instead. TODO(verify): pinch on a Windows precision touchpad, which Windows can
 deliver as Ctrl+scroll.
 
-```{note}
-Screenshot to add: the main toolbar's zoom group (Zoom in, Zoom out, Zoom to
-actual size, Zoom to fit, percentage box), with each control labelled.
-```
+:::{figure} ../_static/tutorials/nav_zoom_toolbar.png
+:width: 60%
+:align: center
+:alt: The zoom group of the main toolbar, labelled from left to right: Zoom in, Zoom out, Zoom to actual size, Zoom to fit and the zoom percentage box
+:::
 
 ### Which panes zoom
 
@@ -106,10 +108,11 @@ Settings...** on Windows and Linux).
   A panel becomes active when you click it or Ctrl/Cmd+scroll over it.
   Middle-button panning does not change the active panel.
 
-```{note}
-Screenshot to add: a split main window with the active-panel outline, and the
-Context pane showing a viewport box for each panel.
-```
+:::{figure} ../_static/tutorials/nav_split_active.png
+:width: 100%
+:align: center
+:alt: A main window split into two panels, the right one outlined as the active panel, with the Context pane showing a yellow viewport box for each panel
+:::
 
 ---
 
@@ -147,10 +150,11 @@ and **Stretch builder**, so each panel can show a different image.
   bands. A panel's own bands and stretch are not saved in a project. See
   {doc}`Display and Contrast Stretch <../user-content/display-and-stretch>`.
 
-```{note}
-Screenshot to add: a 1 row x 2 columns main window showing the same image in
-two band combinations.
-```
+:::{figure} ../_static/tutorials/nav_split_bands.png
+:width: 100%
+:align: center
+:alt: A main window split into one row and two columns showing the same Caltech image, in true colour on the left and colour infrared on the right, where vegetation shows red
+:::
 
 ### Linked views
 
@@ -217,10 +221,11 @@ Plot, the polygon selection does not respond while Pan or Zoom is on, so turn
 them off before drawing a selection. The **Axes Limits** button sets the plot's
 range by typing values instead.
 
-```{note}
-Screenshot to add: the Interactive Scatter Plot with the plot toolbar
-labelled, Pan and Zoom highlighted.
-```
+:::{figure} ../_static/tutorials/nav_scatter_toolbar.png
+:width: 75%
+:align: center
+:alt: The Interactive Scatter Plot with each plot toolbar button named, and the Pan and Zoom buttons highlighted
+:::
 
 ### "The Spectrum Plot won't zoom"
 
