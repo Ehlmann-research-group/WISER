@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sys
 
@@ -17,7 +18,8 @@ import numpy as np
 from wiser import bandmath
 from wiser.bandmath import VariableType
 from wiser.bandmath.analyzer import get_bandmath_expr_info
-from wiser.bandmath.types import BandMathExprInfo, BANDMATH_VALUE_TYPE
+from wiser.bandmath.builtins import OperatorDivide, OperatorPower
+from wiser.bandmath.types import BandMathExprInfo, BandMathValue, BANDMATH_VALUE_TYPE
 from wiser.raster.dataset import (
     RasterDataSet,
     RasterDataBand,
@@ -1905,6 +1907,50 @@ class TestBandmathEvaluator(unittest.TestCase):
         self.addCleanup(self.test_model.close_bandmath_regression_dialog)
         self.test_model.bandmath_dialog_variable_type_change_empty_app(VariableType.IMAGE_CUBE)
         self._assert_bandmath_dialog_variable_type_result(VariableType.IMAGE_CUBE)
+
+
+_LEFT_NUMBER_OPERANDS = [
+    (VariableType.IMAGE_CUBE, np.array([[[0.25, 0.5], [1.0, 2.0]], [[4.0, 0.5], [0.25, 1.0]]])),
+    (VariableType.IMAGE_BAND, np.array([[0.25, 0.5], [1.0, 2.0]])),
+    (VariableType.SPECTRUM, np.array([0.25, 0.5, 4.0])),
+]
+
+
+@pytest.mark.parametrize("value_type, arr", _LEFT_NUMBER_OPERANDS)
+@pytest.mark.parametrize(
+    "operator, expected_fn",
+    [(OperatorDivide(), lambda n, a: n / a), (OperatorPower(), lambda n, a: n**a)],
+)
+def test_number_left_of_a_non_commutative_operator(value_type, arr, operator, expected_fn):
+    result = asyncio.run(
+        operator.apply([BandMathValue(VariableType.NUMBER, 2.0), BandMathValue(value_type, arr)])
+    )
+
+    assert result.type == value_type
+    np.testing.assert_allclose(result.value, expected_fn(2.0, arr))
+
+
+_CUBE = _LEFT_NUMBER_OPERANDS[0][1]
+
+
+@pytest.mark.parametrize(
+    "lhs_type, lhs, expected_lhs",
+    [
+        (VariableType.IMAGE_BAND, _CUBE[0], _CUBE[0]),
+        (VariableType.SPECTRUM, np.array([0.25, 4.0]), np.array([0.25, 4.0])[:, np.newaxis, np.newaxis]),
+    ],
+)
+@pytest.mark.parametrize(
+    "operator, expected_fn",
+    [(OperatorDivide(), lambda a, b: a / b), (OperatorPower(), lambda a, b: a**b)],
+)
+def test_lower_rank_operand_left_of_a_cube_keeps_its_side(lhs_type, lhs, expected_lhs, operator, expected_fn):
+    result = asyncio.run(
+        operator.apply([BandMathValue(lhs_type, lhs), BandMathValue(VariableType.IMAGE_CUBE, _CUBE)])
+    )
+
+    assert result.type == VariableType.IMAGE_CUBE
+    np.testing.assert_allclose(result.value, expected_fn(expected_lhs, _CUBE))
 
 
 if __name__ == "__main__":

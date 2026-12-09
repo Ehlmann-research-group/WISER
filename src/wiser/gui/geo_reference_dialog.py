@@ -205,6 +205,9 @@ class GeoReferencerDialog(QDialog):
         # Set up the UI state
         self._ui = Ui_GeoReferencerDialog()
         self._ui.setupUi(self)
+        # Wrapped, a long error such as a PROJ message shows in full without
+        # widening the dialog.
+        self._ui.lbl_message.setWordWrap(True)
 
         self._target_cbox = self._ui.cbox_target_dataset_chooser
         self._reference_cbox = self._ui.cbox_reference_dataset_chooser
@@ -1632,8 +1635,6 @@ class GeoReferencerDialog(QDialog):
         self._reference_rasterpane.update_all_rasterviews()
 
     def set_message_text(self, text: str):
-        if len(text) > 100:
-            text = text[:100] + "…"
         self._ui.lbl_message.setText(text)
 
     def _add_srs_to_output_cbox(self, srs_name: str, crs: GeneralCRS):
@@ -1872,12 +1873,13 @@ class GeoReferencerDialog(QDialog):
         entries = snapshot["entries"]
 
         def _done(future):
+            # The exception is carried to the GUI thread so its reason can be shown there.
             try:
-                residuals = future.result()
-            except BaseException:
-                residuals = None
+                residuals, error = future.result(), None
+            except BaseException as e:
+                residuals, error = None, e
             # Deliver back to the GUI thread; a stale token is dropped in _apply_residuals.
-            self._residuals_ready.emit((token, entries, residuals))
+            self._residuals_ready.emit((token, entries, residuals, error))
 
         future = scheduler.submit_thread(
             PriorityClass.INTERACTIVE,
@@ -1892,11 +1894,11 @@ class GeoReferencerDialog(QDialog):
 
     def _apply_residuals(self, payload):
         """Install a completed residual computation on the GUI thread (unless superseded)."""
-        token, entries, residuals = payload
+        token, entries, residuals, error = payload
         if token != self._residual_signature:
             return  # superseded by a newer recompute; discard
-        if residuals is None:
-            self.set_message_text("Error computing residuals.")
+        if error is not None:
+            self.set_message_text(f"Error computing residuals: {error}")
             return
         self._apply_residuals_to_entries(entries, residuals)
 

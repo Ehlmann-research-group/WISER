@@ -57,6 +57,21 @@ class ExportPlotImageDialog(QDialog):
         self._ui.cbox_image_dpi.setCurrentIndex(1)
         self._ui.cbox_image_dpi.lineEdit().setValidator(QIntValidator(1, 1000))
 
+        # The image is the plot as shown, so a plot without a legend exports
+        # without one.  Say so, and how to add one, in the otherwise-empty
+        # first row of the dialog's grid.
+        self._ui.lbl_no_legend = QLabel(
+            self.tr(
+                "This plot has no legend, so the exported image will not name its "
+                "spectra. To add one, cancel, right-click the plot, choose Configure "
+                "plot..., set a Legend: position, and export again."
+            ),
+            parent=self,
+        )
+        self._ui.lbl_no_legend.setWordWrap(True)
+        self._ui.gridLayout.addWidget(self._ui.lbl_no_legend, 0, 0, 1, 2)
+        self._ui.lbl_no_legend.setHidden(any(axes.get_legend() is not None for axes in self._figure.axes))
+
         # Events:
 
         self._ui.ledit_filename.editingFinished.connect(self._on_ledit_filename_edited)

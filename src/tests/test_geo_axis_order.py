@@ -9,6 +9,7 @@ datasets with and without an authority code, in both the northern/western and
 southern/eastern hemispheres.
 """
 
+import math
 import re
 from pathlib import Path
 
@@ -173,14 +174,14 @@ def _geotiff_at(tmp_path: Path, name: str, epsg: int, lon: float, lat: float, pi
     return _load(_write_geotiff(tmp_path / name, epsg, gt, size=size)), gt
 
 
-def _expected_pixel(ref_gt, ref_epsg, tgt_gt, tgt_epsg, pixel):
-    """Target pixel for a reference pixel, from the north-up geotransforms and a direct OSR transform."""
-    x = ref_gt[0] + pixel[0] * ref_gt[1]
-    y = ref_gt[3] + pixel[1] * ref_gt[5]
+def _target_point(ref_gt, ref_epsg, tgt_gt, tgt_epsg, point):
+    """Raster point in the target for a reference raster point, via north-up geotransforms and OSR."""
+    x = ref_gt[0] + point[0] * ref_gt[1]
+    y = ref_gt[3] + point[1] * ref_gt[5]
     x, y, _ = osr.CoordinateTransformation(
         _traditional_srs(ref_epsg), _traditional_srs(tgt_epsg)
     ).TransformPoint(x, y)
-    return (int((x - tgt_gt[0]) / tgt_gt[1] + 0.5), int((y - tgt_gt[3]) / tgt_gt[5] + 0.5))
+    return ((x - tgt_gt[0]) / tgt_gt[1], (y - tgt_gt[3]) / tgt_gt[5])
 
 
 @pytest.fixture
@@ -203,7 +204,8 @@ def test_linked_pixel_is_transformed_between_crs(caltech_rasters, ref_epsg, tgt_
     assert tgt.determine_link_state(ref) == GeographicLinkState.SPATIAL
 
     pixel = (5, 5)
-    expected = _expected_pixel(ref_gt, ref_epsg, tgt_gt, tgt_epsg, pixel)
+    centre = _target_point(ref_gt, ref_epsg, tgt_gt, tgt_epsg, (pixel[0] + 0.5, pixel[1] + 0.5))
+    expected = (math.floor(centre[0]), math.floor(centre[1]))
     assert 0 <= expected[0] < tgt.get_width() and 0 <= expected[1] < tgt.get_height()
     assert reference_pixel_to_target_pixel_ds(pixel, ref, tgt) == expected
 
@@ -216,7 +218,8 @@ def test_linked_viewport_is_transformed_between_crs(caltech_rasters):
     polygon = RasterPane._transform_viewport_to_polygon(None, viewport, ref, tgt)
     corners = [viewport.topLeft(), viewport.topRight(), viewport.bottomRight(), viewport.bottomLeft()]
     assert [(p.x(), p.y()) for p in polygon] == [
-        _expected_pixel(ref_gt, 4326, tgt_gt, _UTM_11N, (c.x(), c.y())) for c in corners
+        tuple(int(v + 0.5) for v in _target_point(ref_gt, 4326, tgt_gt, _UTM_11N, (c.x(), c.y())))
+        for c in corners
     ]
 
 

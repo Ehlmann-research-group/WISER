@@ -13,10 +13,12 @@ What's not covered:
 - Internal filtering logic for filename/path selection.
 """
 import unittest
+from unittest import mock
 
 import os
 import shutil
 import tempfile
+import time
 
 import tests.context
 # import context
@@ -185,6 +187,48 @@ class TestGeoReferencerGUI(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "data-ignore value"):
             self.test_model.click_run_warp()
         self.assertFalse(os.path.exists(save_path))
+
+    def test_background_residual_error_shows_its_reason(self):
+        """Issue #755: an error raised while residuals are recomputed on the
+        work scheduler reaches the dialog's message line with its reason."""
+        self.test_model.open_geo_referencer()
+        dialog = self.test_model.main_window._geo_ref_dialog
+        reason = "Cannot find coordinate operations from `IAU_2015:49900` to `EPSG:4326`"
+        snapshot = {
+            "entries": [],
+            "gcps": [],
+            "ref_srs": None,
+            "output_srs": None,
+            "warp_kwargs": {},
+            "transformer_options": [],
+        }
+
+        dialog.set_message_text("")
+        with mock.patch.object(dialog, "_snapshot_residual_inputs", return_value=snapshot), mock.patch(
+            "wiser.gui.geo_reference_dialog.compute_residuals", side_effect=RuntimeError(reason)
+        ):
+            dialog._recompute_residuals_async()
+            # Not test_model.run(): its QApplication.quit() closes every
+            # top-level window, the dialog included.  The error arrives once
+            # the scheduler's worker finishes.
+            deadline = time.monotonic() + 10
+            while not dialog._ui.lbl_message.text() and time.monotonic() < deadline:
+                self.test_model.app.processEvents()
+                time.sleep(0.01)
+
+        self.assertEqual(dialog._ui.lbl_message.text(), f"Error computing residuals: {reason}")
+
+    def test_long_message_is_shown_in_full(self):
+        """A PROJ error longer than one line reaches the message line whole,
+        wrapped rather than cut off."""
+        self.test_model.open_geo_referencer()
+        dialog = self.test_model.main_window._geo_ref_dialog
+        message = "Error computing residuals: " + " ".join(["Cannot find coordinate operations"] * 8)
+
+        dialog.set_message_text(message)
+
+        self.assertEqual(dialog._ui.lbl_message.text(), message)
+        self.assertTrue(dialog._ui.lbl_message.wordWrap())
 
     def test_manual_entry_e2e(self):
         """Performs an end-to-end test of manually entering geocoordinates in the GeoReferencer.

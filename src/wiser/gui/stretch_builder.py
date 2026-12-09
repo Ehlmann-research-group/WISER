@@ -214,8 +214,13 @@ class ChannelStretchWidget(QWidget):
         # ============================================================
         # User Interface Config:
 
+        # Enter is handled by eventFilter, which consumes it so the dialog's
+        # default button does not also accept the dialog.  editingFinished
+        # covers leaving the field by Tab or a click.
         self._ui.lineedit_stretch_low.installEventFilter(self)
         self._ui.lineedit_stretch_high.installEventFilter(self)
+        self._ui.lineedit_stretch_low.editingFinished.connect(self._set_stretch_low_from_ledit)
+        self._ui.lineedit_stretch_high.editingFinished.connect(self._set_stretch_high_from_ledit)
 
         self._histogram_figure, self._histogram_axes = plt.subplots(constrained_layout=True)
         self._histogram_figure.set_constrained_layout_pads(w_pad=0, h_pad=0, wspace=0, hspace=0)
@@ -293,6 +298,31 @@ class ChannelStretchWidget(QWidget):
         self._ui.lineedit_min_bound.setText(f"{self._raw_band_stats.get_min() :.6f}")
         self._ui.lineedit_max_bound.setText(f"{self._raw_band_stats.get_max() :.6f}")
 
+        # A band without a stretch range has no [min, max] interval to bound.
+        has_range = self.has_stretch_range()
+        for w in [
+            self._ui.lineedit_min_bound,
+            self._ui.lineedit_max_bound,
+            self._ui.button_apply_bounds,
+            self._ui.button_reset_bounds,
+        ]:
+            w.setEnabled(has_range)
+
+    def release_dataset(self, ds_id: int):
+        """
+        If the band set with set_band() belongs to the data set with ID
+        ``ds_id``, drops the data set and its band data, so the channel no
+        longer keeps them alive.  set_band() must be called again before the
+        channel is used.
+        """
+        if self._dataset is None or self._dataset.get_id() != ds_id:
+            return
+        self._dataset = None
+        self._band_index = None
+        self._raw_band_data = None
+        self._raw_band_stats = None
+        self._norm_band_data = None
+
     def get_dataset_id(self):
         return self._dataset.get_id()
 
@@ -327,15 +357,19 @@ class ChannelStretchWidget(QWidget):
 
     def _load_individual_stretch(self, stretch):
         if isinstance(stretch, (StretchLinear, StretchLinearUsingNumba)):
-            # Since stretch._lower is between 0 and 1 and represents the normalized value, we have to
-            # make it into the raw value (what it is in the data). But since self._stretch_low is
-            # relative to the min and max bounds, we have to normalize it relative to the bounds
-            self.set_stretch_low(
-                self.bounded_value_to_normalize_bounded(self.norm_to_raw_value(stretch._lower))
-            )
-            self.set_stretch_high(
-                self.bounded_value_to_normalize_bounded(self.norm_to_raw_value(stretch._upper))
-            )
+            if self.has_stretch_range():
+                # Since stretch._lower is between 0 and 1 and represents the normalized value, we have to
+                # make it into the raw value (what it is in the data). But since self._stretch_low is
+                # relative to the min and max bounds, we have to normalize it relative to the bounds
+                self.set_stretch_low(
+                    self.bounded_value_to_normalize_bounded(self.norm_to_raw_value(stretch._lower))
+                )
+                self.set_stretch_high(
+                    self.bounded_value_to_normalize_bounded(self.norm_to_raw_value(stretch._upper))
+                )
+            else:
+                self.set_stretch_low(0.0)
+                self.set_stretch_high(1.0)
             self._on_low_slider_changed()
             self._on_high_slider_changed()
             self.set_stretch_type(StretchType.LINEAR_STRETCH)
@@ -407,7 +441,20 @@ class ChannelStretchWidget(QWidget):
         self._norm_band_data = (data - self._min_bound) / (self._max_bound - self._min_bound)
         self._update_histogram()
 
+    def has_stretch_range(self):
+        """
+        Returns True when the band's minimum and maximum values are finite and
+        differ.  A constant band normalizes to a flat 0 and a band with no
+        finite value has no data to stretch, so neither has a range for linear
+        stretch bounds; its linear stretch is the identity on [0, 1] and its
+        stretch and min/max bound controls are disabled.  Requires a band set
+        with set_band().
+        """
+        band_min, band_max = self.get_band_min_max()
+        return bool(np.isfinite(band_min) and np.isfinite(band_max) and band_max > band_min)
+
     def enable_stretch_ui(self, enabled):
+        enabled = enabled and self.has_stretch_range()
         for w in [
             self._ui.slider_stretch_low,
             self._ui.slider_stretch_high,
@@ -429,14 +476,15 @@ class ChannelStretchWidget(QWidget):
 
     def set_stretch_low(self, value):
         """
-        Sets the low stretch value, which should be in the range [0, 1].
+        Sets the low stretch value, which should be in the range [0, 1], and
+        rounds it to the nearest step of the slider.
         Note that this is within the endpoints of the [min_bound, max_bound]
         values, which may not reflect the actual minimum and maximum values of
         the band data.
         """
         slider_range = self._ui.slider_stretch_low.maximum() - self._ui.slider_stretch_low.minimum()
         slider_value = value * slider_range
-        self._ui.slider_stretch_low.setValue(int(slider_value))
+        self._ui.slider_stretch_low.setValue(round(slider_value))
 
         raw_value = self.norm_to_bounded_value(self._stretch_low)
         self._ui.lineedit_stretch_low.setText(f"{raw_value:.6f}")
@@ -452,14 +500,15 @@ class ChannelStretchWidget(QWidget):
 
     def set_stretch_high(self, value):
         """
-        Sets the high stretch value, which should be in the range [0, 1].
+        Sets the high stretch value, which should be in the range [0, 1], and
+        rounds it to the nearest step of the slider.
         Note that this is within the endpoints of the [min_bound, max_bound]
         values, which may not reflect the actual minimum and maximum values of
         the band data.
         """
         slider_range = self._ui.slider_stretch_high.maximum() - self._ui.slider_stretch_high.minimum()
         slider_value = value * slider_range
-        self._ui.slider_stretch_high.setValue(int(slider_value))
+        self._ui.slider_stretch_high.setValue(round(slider_value))
 
         raw_value = self.norm_to_bounded_value(self._stretch_high)
         self._ui.lineedit_stretch_high.setText(f"{raw_value:.6f}")
@@ -493,6 +542,12 @@ class ChannelStretchWidget(QWidget):
         return (self._histogram_bins, self._histogram_edges)
 
     def set_linear_stretch_pct(self, percent):
+        if not self.has_stretch_range():
+            self.set_stretch_type(StretchType.LINEAR_STRETCH)
+            self.set_stretch_low(0.0)
+            self.set_stretch_high(1.0)
+            return
+
         # Based on the current histogram, figure out where the
         (idx_low, idx_high) = hist_limits_for_pct(self._histogram_bins, self._histogram_edges, percent)
 
@@ -510,16 +565,36 @@ class ChannelStretchWidget(QWidget):
 
         self.min_max_changed.emit(self._channel_no, self._min_bound, self._max_bound)
 
+    def _report_invalid_bounds(self, message):
+        self._ui.lineedit_min_bound.clearFocus()
+        self._ui.lineedit_max_bound.clearFocus()
+        QMessageBox.critical(self, "Invalid Input", message, QMessageBox.Ok)
+
     def _on_apply_bounds(self):
         """
         Apply the user-specified min/max bounds to the band data, masking values
         that are outside of this range, and recompute the histogram based on the
-        specified bounds.
+        specified bounds.  A bound that is not a finite number, or a Minimum not
+        less than the Maximum, is reported and the bounds are left unchanged.
         """
-        self.set_min_max_bounds(
-            float(self._ui.lineedit_min_bound.text()),
-            float(self._ui.lineedit_max_bound.text()),
-        )
+        bounds = []
+        for name, ledit in (
+            ("Minimum", self._ui.lineedit_min_bound),
+            ("Maximum", self._ui.lineedit_max_bound),
+        ):
+            try:
+                bounds.append(float(ledit.text()))
+            except ValueError:
+                bounds.append(np.nan)
+            if not np.isfinite(bounds[-1]):
+                self._report_invalid_bounds(f"{name} is not a finite number")
+                return
+
+        if bounds[0] >= bounds[1]:
+            self._report_invalid_bounds("Minimum value must be less than the Maximum value")
+            return
+
+        self.set_min_max_bounds(*bounds)
 
         self.min_max_changed.emit(self._channel_no, self._min_bound, self._max_bound)
 
@@ -669,10 +744,66 @@ class ChannelStretchWidget(QWidget):
         if not self._high_slider_is_sliding:
             self._on_high_slider_changed()
 
+    def _stretch_from_text(self, text, high):
+        """
+        Parses the Stretch High (``high``) or Stretch Low line edit's text.
+        The line edits show values to 6 decimal places, so text that reads the
+        same at that precision as the bound on its side or the other stretch
+        endpoint is taken to mean that value exactly; otherwise a bound shown
+        rounded below the band minimum, or above the maximum, would fail
+        validation against itself.  Raises ValueError if *text* is not a float.
+        """
+        if high:
+            shown_values = (self._max_bound, self.norm_to_bounded_value(self._stretch_low))
+        else:
+            shown_values = (self._min_bound, self.norm_to_bounded_value(self._stretch_high))
+        value = float(text)
+        for shown in shown_values:
+            if f"{value:.6f}" == f"{shown:.6f}":
+                return shown
+        return value
+
+    def _set_stretch_from_ledit(self, high):
+        """
+        Applies the Stretch High (``high``) or Stretch Low line edit's value,
+        after reporting it if it is not valid.  Text that still reads as the
+        applied value applies nothing, so leaving a field after Enter does not
+        apply it again.
+        """
+        if high:
+            ledit, stretch, validate = (
+                self._ui.lineedit_stretch_high,
+                self._stretch_high,
+                self.validate_stretch_high_string,
+            )
+        else:
+            ledit, stretch, validate = (
+                self._ui.lineedit_stretch_low,
+                self._stretch_low,
+                self.validate_stretch_low_string,
+            )
+        text = ledit.text()
+        if text == f"{self.norm_to_bounded_value(stretch):.6f}" or not validate(text):
+            return
+
+        value = self.bounded_value_to_normalize_bounded(self._stretch_from_text(text, high))
+        if high:
+            self.set_stretch_high(value)
+            self._on_high_slider_changed()
+        else:
+            self.set_stretch_low(value)
+            self._on_low_slider_changed()
+
+    def _set_stretch_low_from_ledit(self):
+        self._set_stretch_from_ledit(high=False)
+
+    def _set_stretch_high_from_ledit(self):
+        self._set_stretch_from_ledit(high=True)
+
     def validate_stretch_low_string(self, stretch_low_text):
         try:
-            stretch_low_value = float(stretch_low_text)
-        except BaseException:
+            stretch_low_value = self._stretch_from_text(stretch_low_text, high=False)
+        except ValueError:
             self._ui.lineedit_stretch_low.clearFocus()
             QMessageBox.critical(
                 self,
@@ -704,24 +835,10 @@ class ChannelStretchWidget(QWidget):
 
         return True
 
-    def _set_stretch_low_from_ledit(self):
-        # Get the text in the self._ui.lineedit_stretch_low
-        stretch_low_text = self._ui.lineedit_stretch_low.text()
-
-        # Check to make sure the string is valid
-        is_stretch_low_valid = self.validate_stretch_low_string(stretch_low_text)
-
-        if not is_stretch_low_valid:
-            return
-
-        stretch_low_value = float(stretch_low_text)
-        self.set_stretch_low(self.bounded_value_to_normalize_bounded(stretch_low_value))
-        self._on_low_slider_changed()
-
     def validate_stretch_high_string(self, stretch_high_text):
         try:
-            stretch_high_value = float(stretch_high_text)
-        except BaseException:
+            stretch_high_value = self._stretch_from_text(stretch_high_text, high=True)
+        except ValueError:
             self._ui.lineedit_stretch_high.clearFocus()
             QMessageBox.critical(
                 self,
@@ -753,29 +870,12 @@ class ChannelStretchWidget(QWidget):
 
         return True
 
-    def _set_stretch_high_from_ledit(self):
-        stretch_high_text = self._ui.lineedit_stretch_high.text()
-
-        # Check to make sure the string is valid
-        is_stretch_high_valid = self.validate_stretch_high_string(stretch_high_text)
-
-        if not is_stretch_high_valid:
-            return
-
-        stretch_high_value = float(stretch_high_text)
-        self.set_stretch_high(self.bounded_value_to_normalize_bounded(stretch_high_value))
-        self._on_high_slider_changed()
-
     def eventFilter(self, obj: QObject, event: QEvent):
-        if obj == self._ui.lineedit_stretch_low and (
-            event.type() == QEvent.KeyRelease or event.type() == QEvent.KeyPress
-        ):
+        if obj == self._ui.lineedit_stretch_low and event.type() == QEvent.KeyPress:
             if event.key() in (Qt.Key_Return, Qt.Key_Enter):
                 self._set_stretch_low_from_ledit()
                 return True
-        elif obj == self._ui.lineedit_stretch_high and (
-            event.type() == QEvent.KeyRelease or event.type() == QEvent.KeyPress
-        ):
+        elif obj == self._ui.lineedit_stretch_high and event.type() == QEvent.KeyPress:
             if event.key() in (Qt.Key_Return, Qt.Key_Enter):
                 self._set_stretch_high_from_ledit()
                 return True
@@ -882,7 +982,9 @@ class StretchBuilderDialog(QDialog):
     # *   A tuple specifying the display bands (length is either 1 or 3)
     # *   A list of stretch objects for the display bands (length is same as the
     #     display-band tuple length
-    stretch_changed = Signal(int, tuple, list)
+    # *   True to apply the stretches to every pane showing the dataset, False
+    #     to apply them to the main-view panel the dialog was opened for only
+    stretch_changed = Signal(int, tuple, list, bool)
 
     def __init__(self, parent=None, app_state=None):
         super().__init__(parent=parent)
@@ -900,6 +1002,9 @@ class StretchBuilderDialog(QDialog):
         """
 
         self._app_state = app_state
+
+        # The dataset the dialog was last shown for
+        self._dataset = None
 
         self._num_active_channels = 0
 
@@ -961,6 +1066,16 @@ class StretchBuilderDialog(QDialog):
         layout.addWidget(self._cb_link_sliders)
         layout.addWidget(self._cb_link_min_max)
 
+        self._cb_apply_globally = QCheckBox(self.tr("&Apply to every pane showing this dataset"))
+        self._cb_apply_globally.setToolTip(
+            self.tr(
+                "Checked: the dataset's shared display changes, that is the Context pane, the Zoom pane "
+                "and every main-view panel without its own stretch. Unchecked: only the panel this "
+                "dialog was opened from changes. Main-view panels given their own stretch keep it."
+            )
+        )
+        layout.addWidget(self._cb_apply_globally)
+
         self._cb_link_sliders.toggled.connect(self._on_link_sliders)
         self._cb_link_min_max.toggled.connect(self._on_link_min_max)
 
@@ -973,7 +1088,7 @@ class StretchBuilderDialog(QDialog):
 
         self.setLayout(layout)
 
-        self._app_state.stretch_change_cancelled.connect(self._on_stretch_change_cancelled)
+        self._app_state.dataset_removed.connect(self._on_dataset_removed)
 
     def showEvent(self, event: QShowEvent):
         # The scroll-area that contains the channels won't take up its full
@@ -1056,7 +1171,12 @@ class StretchBuilderDialog(QDialog):
 
         stretch_type = self._stretch_config.get_stretch_type()
 
-        if stretch_type == StretchType.LINEAR_STRETCH:
+        if stretch_type in (StretchType.LINEAR_STRETCH, StretchType.EQUALIZE_STRETCH) and (
+            not channel.has_stretch_range()
+        ):
+            stretch = self._identity_stretch(channel, stretch_type)
+
+        elif stretch_type == StretchType.LINEAR_STRETCH:
             # To make a linear stretch object, we need to configure the object
             # with the low and high stretch boundaries in the [0, 1] range;
             # these will correspond to the normalized band data at time of
@@ -1108,6 +1228,20 @@ class StretchBuilderDialog(QDialog):
 
         return stretch
 
+    def _identity_stretch(self, channel: ChannelStretchWidget, stretch_type: StretchType):
+        """
+        Returns the identity on [0, 1] as a linear or equalize stretch, per
+        ``stretch_type``, for a channel whose band has no stretch range.  The
+        band's normalized data has no spread for either stretch to work from.
+        The stretch keeps ``stretch_type`` so that reopening the builder
+        selects it again.  The equalize identity is the stretch of a histogram
+        whose CDF nodes are (0, 0) and (1, 1).
+        """
+        stretch_class = self._get_channel_stretch_type(channel, stretch_type)
+        if stretch_type == StretchType.LINEAR_STRETCH:
+            return stretch_class(0.0, 1.0)
+        return stretch_class(np.array([0, 1], dtype=np.int64), np.array([0.0, 1.0, 2.0]))
+
     def get_stretches(self):
         """
         Generate a list of StretchBase objects that reflect the current UI
@@ -1115,20 +1249,11 @@ class StretchBuilderDialog(QDialog):
         """
         return [self._get_channel_stretch(i) for i in range(self._num_active_channels)]
 
-    def _on_stretch_change_cancelled(self, ds_id: int, bands: Tuple):
+    def reload_stretches(self, stretches):
         """
-        After a cancelled stretch change for the dataset and bands this dialog is
-        showing, reload its controls from the stretches the application state
-        restored.  The reload emits no ``stretch_changed``.
+        Load ``stretches``, one per display band, into the controls.  The reload
+        emits no ``stretch_changed``.
         """
-        if (
-            not self.isVisible()
-            or ds_id != self._dataset.get_id()
-            or tuple(bands) != tuple(self._display_bands)
-        ):
-            return
-
-        stretches = self._app_state.get_stretches(ds_id, bands)
         events_enabled = self._enable_stretch_changed_events
         self._enable_stretch_changed_events = False
         self.blockSignals(True)
@@ -1140,12 +1265,27 @@ class StretchBuilderDialog(QDialog):
             self.blockSignals(False)
             self._enable_stretch_changed_events = events_enabled
 
+    def _on_dataset_removed(self, ds_id: int):
+        """
+        Drops the references to a removed dataset and its band data, so the
+        dataset can be freed; a hidden channel may still hold a dataset the
+        dialog was shown for earlier.  The dialog is hidden if it was showing
+        that dataset.  show() sets the references again.
+        """
+        if self._dataset is not None and self._dataset.get_id() == ds_id:
+            self.hide()
+            self._dataset = None
+        for channel in self._channel_widgets:
+            channel.release_dataset(ds_id)
+
     def _emit_stretch_changed(self, stretches):
         """
         Helper function to emit a stretch_changed event, along with the details
         of what dataset and display bands are involved.
         """
-        self.stretch_changed.emit(self._dataset.get_id(), self._display_bands, stretches)
+        self.stretch_changed.emit(
+            self._dataset.get_id(), self._display_bands, stretches, self._cb_apply_globally.isChecked()
+        )
 
     def _on_stretch_type_changed(self):  # , stretch_type):
         # print(f'Stretch type changed to {stretch_type}')
@@ -1344,10 +1484,12 @@ class StretchBuilderDialog(QDialog):
         else:
             self._load_stretch(stretch, part_of_composite=False)
 
-    def show(self, dataset: RasterDataSet, display_bands: Tuple, stretches):
+    def show(self, dataset: RasterDataSet, display_bands: Tuple, stretches, apply_globally: bool = True):
         """
         Show the dialog for ``display_bands`` of ``dataset``, loading ``stretches``,
-        one per display band.
+        one per display band, with the "apply to every pane" option set to
+        ``apply_globally``.  Cancelling the dialog emits no ``stretch_changed``;
+        the listener to ``rejected`` restores the stretches.
 
         Raises:
             ValueError: if ``stretches`` does not hold one entry per display band, or
@@ -1416,7 +1558,7 @@ class StretchBuilderDialog(QDialog):
             self._channel_widgets[0].set_histogram_color(QColor("black"))
             self._channel_widgets[0].set_band(dataset, display_bands[0])
             # TODO(donnie):  Set existing stretch details
-            min_max = self._existing_stretch_min_max_state.get((0, dataset, display_bands[0]), None)
+            min_max = self._existing_stretch_min_max_state.get((0, dataset.get_id(), display_bands[0]), None)
             if min_max is not None:
                 self._channel_widgets[0].set_min_max_bounds(min_max[0], min_max[1])
             # We need to set this histogram and stretch low, stretch high bounds, and min & max
@@ -1435,7 +1577,7 @@ class StretchBuilderDialog(QDialog):
         # Set the StretchConfigWidget to the appropriate values
         self._load_existing_stretch_state(stretches[0])
 
-        self._saved_stretches = stretches
+        self._cb_apply_globally.setChecked(apply_globally)
 
         self._enable_stretch_changed_events = True
 
@@ -1448,12 +1590,3 @@ class StretchBuilderDialog(QDialog):
         accepted.
         """
         self.done(QDialog.Accepted)
-
-    def reject(self):
-        """
-        When the user cancels their changes in the stretch builder UI, we emit
-        the originally-saved stretches so that the UI reverts back to the way
-        it was.
-        """
-        self._emit_stretch_changed(self._saved_stretches)
-        super().reject()

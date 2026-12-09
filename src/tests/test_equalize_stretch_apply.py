@@ -99,3 +99,15 @@ def test_equalize_matches_interp(stretch_cls, make_histogram, reference, make_ch
     assert np.array_equal(actual, expected, equal_nan=True)
 
     assert np.array_equal(make_channel(band, stretch, None), make_channel(expected, None, None))
+
+
+def test_equalize_stretches_compare_by_value():
+    """``RasterView.set_display_bands`` compares a channel's old and new stretch."""
+    bins = np.array([1, 2, 3, 4])
+    edges = np.linspace(0.0, 1.0, 5)
+    a = StretchHistEqualize(bins, edges)
+
+    assert a == a
+    assert a == StretchHistEqualize(bins, edges)
+    assert a != StretchHistEqualize(np.array([4, 3, 2, 1]), edges)
+    assert a != StretchHistEqualize(bins, np.linspace(0.0, 2.0, 5))

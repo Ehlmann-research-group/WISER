@@ -32,6 +32,7 @@ from .types import (
     BandMathEvalError,
     BandMathExprInfo,
     BandMathMemoryError,
+    BandMathChunkedFunctionError,
 )
 from .functions import BandMathFunction, get_builtin_functions
 from .utils import (
@@ -1855,7 +1856,34 @@ def select_bandmath_chunking(single_bandmath_job: SingleBandMathJob) -> Tuple[bo
         ``(chunked, max_chunking_bytes)``: whether the job runs on the band-chunked path
         (``eval_singular_bandmath_expr_async``) rather than the whole-array path, and the
         byte budget ``compute_bands_per_chunk`` sizes the chunked path's band windows from.
+
+    Raises:
+        BandMathChunkedFunctionError: if the expression calls a function and the chunked
+            path would split its image-cube result into more than one band window.
+            Functions receive whole operands, not band windows (see #754).
     """
+    chunked, max_chunking_bytes = _select_bandmath_path(single_bandmath_job)
+    expr_info = single_bandmath_job.expr_info
+    if chunked and expr_info.result_type == VariableType.IMAGE_CUBE:
+        names = sorted(
+            {str(node.children[0]).lower() for node in single_bandmath_job.tree.find_data("function")}
+        )
+        bands, lines, samples = expr_info.shape
+        num_bands = compute_bands_per_chunk(
+            max_chunking_bytes, expr_info, single_bandmath_job.number_of_intermediates, lines, samples
+        )
+        if names and num_bands < bands:
+            raise BandMathChunkedFunctionError(
+                f"The expression calls {', '.join(f'{n}()' for n in names)}, and the image cube is too "
+                "large for WISER to evaluate in one piece; functions cannot yet be evaluated in "
+                "pieces.  Run the expression on a spatial or band subset small enough to fit in "
+                "memory."
+            )
+    return chunked, max_chunking_bytes
+
+
+def _select_bandmath_path(single_bandmath_job: SingleBandMathJob) -> Tuple[bool, float]:
+    """``select_bandmath_chunking`` without the function-call refusal."""
     expr_info = single_bandmath_job.expr_info
     max_chunking_bytes, should_chunk = max_bytes_to_chunk(
         expr_info.result_size() * single_bandmath_job.number_of_intermediates

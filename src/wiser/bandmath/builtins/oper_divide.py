@@ -144,7 +144,14 @@ class OperatorDivide(BandMathFunction):
         if lhs.type == VariableType.NUMBER and rhs.type == VariableType.NUMBER:
             return BandMathValue(VariableType.NUMBER, lhs.value / rhs.value)
 
-        # If we got here, we are dividing more complex data types.
+        # If we got here, we are dividing more complex data types.  Division is not
+        # commutative, so after the arguments are arranged to put the higher-rank
+        # operand on the LHS, ``ordered`` restores the order they were written in.
+        (lhs, rhs) = reorder_args(lhs.type, rhs.type, lhs, rhs)
+        swapped = lhs is not args[0]
+
+        def ordered(lhs_value, rhs_value):
+            return (rhs_value, lhs_value) if swapped else (lhs_value, rhs_value)
 
         if lhs.type == VariableType.IMAGE_CUBE:
             # Dimensions:  [band][x][y]
@@ -168,10 +175,10 @@ class OperatorDivide(BandMathFunction):
                 )
 
                 if isinstance(lhs_value, np.ma.masked_array):
-                    result_arr = np.divide(lhs_value, rhs_value, where=~lhs_value.mask)
+                    result_arr = np.divide(*ordered(lhs_value, rhs_value), where=~lhs_value.mask)
                 else:
-                    result_arr = lhs_value / rhs_value
-                # result_arr = lhs_value / rhs_value
+                    numerator, denominator = ordered(lhs_value, rhs_value)
+                    result_arr = numerator / denominator
 
                 # The result array should have the same dimensions as the LHS input
                 # array.
@@ -185,7 +192,8 @@ class OperatorDivide(BandMathFunction):
                 assert lhs_value.ndim == 3
 
                 rhs_value = make_image_cube_compatible(rhs, lhs_value.shape)
-                result_arr = lhs_value / rhs_value
+                numerator, denominator = ordered(lhs_value, rhs_value)
+                result_arr = numerator / denominator
                 # The result array should have the same dimensions as the LHS input
                 # array.
                 assert result_arr.ndim == 3
@@ -198,7 +206,8 @@ class OperatorDivide(BandMathFunction):
             assert lhs_value.ndim == 2
 
             rhs_value = make_image_band_compatible(rhs, lhs_value.shape)
-            result_arr = lhs_value / rhs_value
+            numerator, denominator = ordered(lhs_value, rhs_value)
+            result_arr = numerator / denominator
 
             # The result array should have the same dimensions as the LHS input
             # array.
@@ -212,7 +221,8 @@ class OperatorDivide(BandMathFunction):
             assert lhs_value.ndim == 1
 
             rhs_value = make_spectrum_compatible(rhs, lhs_value.shape)
-            result_arr = lhs_value / rhs_value
+            numerator, denominator = ordered(lhs_value, rhs_value)
+            result_arr = numerator / denominator
 
             # The result array should have the same dimensions as the LHS input
             # array.

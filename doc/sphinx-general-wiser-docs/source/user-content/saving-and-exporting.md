@@ -92,7 +92,22 @@ See {doc}`Spectra and Spectral Libraries <spectra-and-libraries>` and
 - **Right-click an ROI ▸ Export ROI...** — one ROI as GeoJSON
 - Image context menu ▸ **Export all ROIs...** — every ROI at once
 
-Read them back with **File ▸ Import regions of interest...**.
+The GeoJSON is in WGS84 longitude and latitude (RFC 7946), from the
+georeferencing of the image you right-clicked, so it opens in place in GIS
+software. WISER keeps each ROI as pixel positions, not tied to an image, so an
+ROI drawn on another image is placed as if drawn on the one you right-clicked;
+**Export all ROIs...** asks before writing for this reason, and both save
+dialogs name the image that places the ROIs. Each polygon's outer ring runs
+counter-clockwise, as RFC 7946 asks.
+WISER refuses to export ROIs from an image that is not georeferenced.
+For an image on another body, such as Mars, WISER asks first, then writes
+longitude and latitude in the image's own geographic coordinate system with a
+`crs` member naming it. **File ▸ Import regions of interest...** converts a
+file's coordinates onto the image in the active Main View tile, so an exported
+file comes back in place. It refuses a file none of whose coordinates falls on
+that image, such as one from an older WISER version, which wrote pixel
+coordinates. See
+{doc}`Regions of Interest <regions-of-interest>`.
 
 ---
 

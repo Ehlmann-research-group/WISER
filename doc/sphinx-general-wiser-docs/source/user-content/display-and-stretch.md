@@ -29,15 +29,21 @@ Two shortcuts fill the bands in for you:
   wavelengths configured in WISER's preferences. Disabled when the dataset has
   no wavelength information, or none in the visible range.
 
-**Apply to every pane showing this dataset**, ticked by default, applies your
-choice to the Context pane, the main window and the Zoom pane. Untick it to
-change only the pane you opened the band chooser from.
+**Apply to every pane showing this dataset**, when ticked, changes the
+dataset's shared display: the Context pane, the Zoom pane and every panel of the
+main window that has not been given its own bands. Untick it to change only the
+panel you opened the band chooser from; that panel keeps its own bands until you
+choose bands for it again with the box ticked, which returns it to the shared
+display. The box opens ticked unless the panel already has its own bands.
+
+To compare band combinations side by side, split the main window, show the same
+dataset in two panels, and choose bands for one of them with the box unticked.
+The Context and Zoom panes always show the shared display.
 
 ```{note}
-Bands are kept per dataset within each pane, so every panel of the main window
-that shows the same dataset always uses the same bands, whichever panel's band
-chooser you use and whether or not the box is ticked. To compare different
-band combinations side by side, display a different dataset in each panel.
+A panel's own bands and stretch last for the session only: a saved project
+keeps the shared display, and every panel starts from it when the project is
+opened again (see [Projects](projects.md)).
 ```
 
 ### Colormaps
@@ -110,8 +116,10 @@ zoom percentage.
 The spectrum plot has its own control, at its top left, for choosing which
 dataset it reads from. Pin it to one dataset and clicking any linked panel
 gives you that dataset's spectrum at the corresponding pixel (the same ground
-location when both are georeferenced). This is how you compare an
-original cube against a smoothed or transformed version at the same location.
+location when both are georeferenced). The pixel marked and read in a linked
+dataset is the one containing the centre of the pixel you clicked. This is how
+you compare an original cube against a smoothed or transformed version at the
+same location.
 
 ---
 
@@ -136,20 +144,30 @@ appears when it does. Its **Cancel** puts back the previous stretch in every
 view and in the stretch builder. Opening a large dataset shows the same kind of
 progress dialog, without a Cancel button.
 
-A stretch is kept per dataset and band, so it applies to every pane and panel
-showing that dataset with those bands.
+A stretch is kept per dataset and band. The stretch builder has the same
+**Apply to every pane showing this dataset** box as the band chooser: ticked,
+the stretch applies to every pane and panel showing that dataset with those
+bands, except main-window panels given their own stretch; unticked, it applies
+only to the panel you opened the stretch builder from. The box opens ticked
+unless that panel already has its own stretch for a band it shows. **Cancel**
+puts back both the shared stretch and the panel's own stretch as they were when
+you opened the stretch builder.
 
 ### Stretch types
 
 **Full Linear Stretch** — maps each band's own minimum and maximum to 0 and
 255. Usually too flat to be useful, because a single bright outlier compresses
-everything else.
+everything else. The minimum and maximum are those of the band's finite values;
+NaN and infinite pixels do not count.
 
 **Linear Stretch** — maps a range `[low, high]` you choose to 0–255, clipping
-outside it. Set the endpoints with the sliders or by typing values. The **2.5%
-linear** and **5% linear** buttons choose the endpoints for you, excluding that
-percentage of extreme values split evenly between the tails. **A 2.5% linear
-stretch is the right default for almost any scene.**
+outside it. Set the endpoints with the sliders or by typing values into
+**Stretch Low** and **Stretch High**; a typed value applies when you press
+Enter, press Tab or click elsewhere. Values are shown to six decimal places, and
+typing the value shown for the minimum or maximum selects that bound exactly.
+The **2.5% linear** and **5% linear** buttons choose the endpoints for you,
+excluding that percentage of extreme values split evenly between the tails.
+**A 2.5% linear stretch is the right default for almost any scene.**
 
 **Equalize Stretch** — histogram equalization. Redistributes values so the
 output is uniformly dense across the display range, maximizing apparent detail
@@ -178,6 +196,13 @@ In RGB mode all three channels use the **same stretch type**: you cannot mix a
 linear red channel with an equalized green one. The *parameters* of each
 channel are independent.
 
+A band with no range to stretch, because every pixel holds the same value or
+no pixel holds a finite value, is left unstretched under a linear or equalize
+stretch and displays as it does with no stretch, at the bottom of its channel. Its
+**Stretch Low**, **Stretch High**, **Minimum** and **Maximum** controls and its
+**Apply** and **Reset** buttons are disabled, and the other channels stretch as
+usual.
+
 ```{admonition} A known rough edge
 :class: warning
 Applying a stretch and then changing the same view between **Grayscale** and
@@ -200,7 +225,9 @@ shadows without blowing out the highlights.
 ### Minimum and maximum limits
 
 The **Minimum** and **Maximum** boxes for each channel restrict which values
-are considered at all.
+are considered at all. **Apply** uses the typed limits and **Reset** returns to
+the band's own minimum and maximum. A limit that is not a number, or a Minimum
+that is not below the Maximum, is reported and the limits stay as they were.
 
 ```{important}
 Values outside the min/max limits are **filtered out**, not clamped. They are

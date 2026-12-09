@@ -19,9 +19,15 @@ from wiser.raster.dataset import RasterDataSet, find_truecolor_bands
 
 class BandChooserDialog(QDialog):
     """
-    A dialog that shows various important system details in a plain text box,
-    so that the user can see what libraries and versions the app is using.
-    There is also a "copy to clipboard" button to simplify bug reporting.
+    A dialog for choosing a dataset's display bands: three bands for RGB or one
+    band for grayscale, with an optional colormap.
+
+    ``apply_globally`` is the initial state of the "Apply to every pane"
+    checkbox.  When ``can_apply_global`` is False the checkbox is disabled and
+    ``apply_globally`` is ignored.
+
+    Raises:
+        ValueError: if ``display_bands`` holds neither 1 nor 3 bands.
     """
 
     def __init__(
@@ -31,6 +37,7 @@ class BandChooserDialog(QDialog):
         display_bands: List[int],
         colormap: Optional[str] = None,
         can_apply_global: bool = True,
+        apply_globally: bool = True,
         parent=None,
     ):
         super().__init__(parent=parent)
@@ -86,7 +93,7 @@ class BandChooserDialog(QDialog):
         self._on_grayscale_choose_colormap(-1)  # The argument here is ignored
 
         if can_apply_global:
-            self._ui.chk_apply_globally.setChecked(True)
+            self._ui.chk_apply_globally.setChecked(apply_globally)
         else:
             self._ui.chk_apply_globally.setEnabled(False)
             self._ui.chk_apply_globally.setToolTip(

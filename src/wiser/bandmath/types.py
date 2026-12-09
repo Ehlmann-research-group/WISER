@@ -368,3 +368,15 @@ class BandMathMemoryError(MemoryError):
     """
 
     pass
+
+
+class BandMathChunkedFunctionError(BandMathMemoryError):
+    """
+    This subtype of BandMathMemoryError is raised before a band-math evaluation
+    starts, when the expression calls a function and its image-cube result is too
+    large to evaluate in one band window.  Functions receive whole operands, so
+    they cannot be evaluated one band window at a time.  Nothing has been
+    evaluated or written when it is raised.
+    """
+
+    pass

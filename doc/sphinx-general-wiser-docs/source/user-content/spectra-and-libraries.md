@@ -21,8 +21,8 @@ Click any pixel in the main window or the zoom pane. A crosshair marks it and
 its spectrum is plotted.
 
 - The **x-axis** is wavelength when the dataset supplies wavelengths, band
-  number otherwise. Units follow the header: nanometers, micrometers, or
-  whatever the file declares.
+  number otherwise. Units follow the header, in any unit WISER recognizes (see
+  "Unrecognized wavelength unit" in {doc}`Opening data files <opening-data-files>`).
 - The **y-axis** is labeled with the quantity the data declares: a netCDF
   variable's `long_name` and `units` (EMIT reflectance reads "Surface
   Reflectance (unitless)"), an ENVI header's `z plot titles` y title and
@@ -118,7 +118,10 @@ absorption feature. A 400–2500 nm plot hides a 40 nm-wide band that a
 2100–2300 nm plot makes obvious.
 
 To save a figure, right-click the plot and choose **Export plot to image...**:
-EPS, PDF, PNG or SVG at 72, 100 or 300 dpi.
+EPS, PDF, PNG or SVG at 72, 100 or 300 dpi. The image is the plot as shown, so
+it names the spectra only if the plot has a legend. The legend defaults to **No
+legend**; choose a **Legend:** position under **Configure plot...** before you
+export. The export dialog says so when the plot has no legend.
 
 ---
 
@@ -199,6 +202,11 @@ The same operation runs on a whole cube: right-click the image and choose
 ## Exporting spectra
 
 - **Right-click a spectrum ▸ Save to file...** — one spectrum as text
+- **Right-click the Collected Spectra group ▸ Save to file...** — every
+  collected spectrum, as tab-delimited wavelength/value column pairs. Where
+  spectra have different numbers of bands, the rows past the end of a shorter
+  spectrum are left blank, and **Import ASCII spectral data...** with
+  **Odd columns specify wavelength values** reads the file back unchanged
 - **ROI context menu ▸ Export all spectra in ROI...** — every pixel's spectrum
   in a region. See {doc}`Regions of Interest <regions-of-interest>`.
 - **Save Project** — collected spectra, the active spectrum and imported

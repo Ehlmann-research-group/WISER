@@ -719,11 +719,17 @@ def add_toolbar_action(toolbar, icon_path, text, parent, shortcut=None, before=N
     """
     A helper function to set up a toolbar action using the common configuration
     used for these actions.
+
+    A shortcut is active only while keyboard focus is in ``parent`` (or one of
+    its children) or in the toolbar, so panes in the same window can use the
+    same key sequence for their own actions.
     """
     act = QAction(theme.get_icon(icon_path), text, parent)
 
     if shortcut is not None:
         act.setShortcuts(shortcut)
+        act.setShortcutContext(Qt.WidgetWithChildrenShortcut)
+        parent.addAction(act)
 
     if before is None:
         toolbar.addAction(act)

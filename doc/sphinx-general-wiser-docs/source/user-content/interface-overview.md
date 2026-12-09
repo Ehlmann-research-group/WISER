@@ -49,6 +49,9 @@ The sections below describe each one.
 **NOTE:** You can add your own tools to WISER through its plugin API. See
  [Extending WISER](../extending-wiser/index).
 
+To see which version of WISER you are running, choose **WISER ▸ About WISER**
+on macOS, or **Help ▸ About WISER** on Windows and Linux.
+
 ## WISER Configuration
 
 Settings shared by all tools are in the configuration dialog, opened from the
@@ -170,8 +173,8 @@ these; the context and zoom panes carry the subset that applies to them.
 | **Stretch builder** | Opens the stretch builder for the displayed bands |
 | **Split/unsplit the main view** | Splits the main window into panels; the dataset, band and stretch controls then move above each panel |
 | **Link view scrolling** | Ties panning and zooming across panels. Displayed datasets must overlap on the ground, or have the same width and height if not georeferenced |
-| **Zoom in**, **Zoom out**, **Zoom to fit**, **Zoom to actual size** | Navigation. The percentage box takes a value directly. With split panels, zoom acts on the active panel, outlined in the highlight colour: the last one clicked or zoomed with Ctrl+scroll. With linked views, panels of datasets with different pixel sizes show the same ground, so a linked panel can pass the usual maximum zoom |
-| **Add new Region of Interest** and **Add selection to current ROI** | See {doc}`Regions of Interest <regions-of-interest>` |
+| **Zoom in**, **Zoom out**, **Zoom to fit**, **Zoom to actual size** | Navigation. The percentage box takes a value directly. Ctrl++ (or Ctrl+=) and Ctrl+- (Cmd on macOS) zoom the pane that has keyboard focus; click the image first. With split panels, zoom acts on the active panel, outlined in the highlight colour: the last one clicked or zoomed with Ctrl+scroll. With linked views, panels of datasets with different pixel sizes show the same ground, so a linked panel can pass the usual maximum zoom |
+| **Add new Region of Interest** (Ctrl+Shift+R, Cmd+Shift+R on macOS) and **Add selection to current ROI** | See {doc}`Regions of Interest <regions-of-interest>` |
 | **ROI dropdown** | Chooses which ROI a new selection is added to |
 
 ---

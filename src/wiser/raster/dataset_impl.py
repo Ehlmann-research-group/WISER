@@ -3,11 +3,13 @@ import logging
 import os
 import pprint
 import re
+import threading
 import pdr
 
 # import cv2
 from pdr.loaders.datawrap import ReadArray
 
+from collections import OrderedDict
 from enum import Enum, IntEnum
 import math
 from typing import Any, Dict, List, Optional, Tuple, Union, TYPE_CHECKING
@@ -1468,10 +1470,42 @@ class PDS4_GDALRasterDataImpl(GDALRasterDataImpl):
         if gdal_dataset is None:
             raise ValueError(f"Unable to open PDS4 file: {path}")
 
-        return [cls(gdal_dataset)]
+        impl = cls(gdal_dataset)
+        impl._report_envi_wavelengths(path, kwargs.get("interactive", True))
+        return [impl]
 
     def __init__(self, gdal_dataset):
         super().__init__(gdal_dataset)
+
+    def _report_envi_wavelengths(self, label_path: str, interactive: bool) -> None:
+        """
+        Tell the user when this label gives no band wavelengths but an ENVI
+        header beside its data file lists them.  CRISM ATO products are like
+        this:  the label only references a separate wavelength-table product,
+        while ``<name>.hdr`` beside ``<name>.img`` carries the wavelengths, so
+        opening the ``.img`` as ENVI gives them.  The data files are the ones
+        GDAL resolves from the label's ``File_Area_Observational/File/file_name``.
+
+        Logs a warning; when ``interactive``, also shows it in a message box.
+        """
+        if any("wavelength" in info for info in self.read_band_info()):
+            return
+
+        for data_path in self.get_filepaths():
+            if os.path.abspath(data_path) == os.path.abspath(label_path):
+                continue
+            hdr_path = os.path.splitext(data_path)[0] + ".hdr"
+            if not os.path.isfile(hdr_path) or "wavelength" not in envi.load_envi_header(hdr_path):
+                continue
+
+            message = (
+                f"The PDS4 label {label_path} gives no band wavelengths, but the ENVI header "
+                f"{hdr_path} lists them.  Open {data_path} instead to plot spectra against wavelength."
+            )
+            logger.warning(message)
+            if interactive:
+                QMessageBox.information(None, "Wavelengths Available", message)
+            return
 
 
 class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
@@ -1496,6 +1530,10 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
 
     # Swath bytes one GLT read holds at a time; see _read_ortho.
     _ORTHO_READ_CHUNK_BYTES = 64 * 1024 * 1024
+
+    # Decoded bands kept per dataset by _read_band:  at least three RGB bands
+    # of float32 ortho grids up to about 3300 x 3300.
+    _BAND_CACHE_BYTES = 128 * 1024 * 1024
 
     @staticmethod
     def _parse_geotransform_string(key: str, gtr: str) -> Tuple[float, float, float, float, float, float]:
@@ -1604,14 +1642,14 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         - pull SRS/geo-transform from GDAL metadata,
         - construct NetCDF_GDALRasterDataImpl like the dialog path.
         """
-        subdatasets = gdal_dataset.GetSubDatasets()
-        assert subdatasets, "Expected subdatasets"
 
         def var_path_of(sd_name: str) -> str:
             # NETCDF:"/path/to/file":group/var  ->  group/var
             return sd_name.split(":")[-1]
 
         if not subdataset_name:
+            subdatasets = gdal_dataset.GetSubDatasets()
+            assert subdatasets, "Expected subdatasets"
             best_name, best_desc = max(
                 subdatasets,
                 key=lambda pair: cls._score_subdataset(var_path_of(pair[0]), pair[1]),
@@ -1690,10 +1728,16 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         """Open a netCDF file, choosing a subdataset where the file has them.
 
         A file with no subdatasets -- what GDAL reports for a netCDF holding a
-        single data variable -- falls back to the plain
-        :class:`GDALRasterDataImpl`, which does not apply ``scale_factor`` /
-        ``add_offset``.  A packed single-variable file therefore still reads as
-        stored counts.  See #794.
+        single data variable -- opens that variable the way a named subdataset
+        opens when it is packed, so ``scale_factor`` / ``add_offset`` apply,
+        and as the plain :class:`GDALRasterDataImpl` otherwise.
+
+        Raises
+        ------
+        ValueError
+            If a file with no subdatasets has no raster variable, or its
+            variable carries a ``scale_factor`` or ``add_offset`` that is not a
+            single number.
         """
         # Turn on exceptions when calling into GDAL
         gdal.UseExceptions()
@@ -1727,11 +1771,44 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         elif subdatasets:
             instances_list.append(cls._auto_open_elevation(gdal_dataset, netcdf_dataset))
         else:
-            return [GDALRasterDataImpl(gdal_dataset)]
+            var_name = (
+                gdal_dataset.GetRasterBand(1).GetMetadataItem("NETCDF_VARNAME")
+                if gdal_dataset.RasterCount
+                else None
+            )
+            if var_name is None:
+                raise ValueError(f"netCDF file {path} has no raster variable to open")
+            if not cls._is_packed(netcdf_dataset.variables[var_name], path):
+                return [GDALRasterDataImpl(gdal_dataset)]
+            instances_list.append(
+                cls._auto_open_elevation(gdal_dataset, netcdf_dataset, subdataset_name=var_name)
+            )
 
         # An empty list means the user cancelled the subdataset chooser;
         # load_from_file treats that as a decision, not a failure.
         return instances_list
+
+    @staticmethod
+    def _is_packed(nc_var: nc.Variable, path: str) -> bool:
+        """``True`` when *nc_var* carries ``scale_factor`` or ``add_offset``.
+
+        GDAL reads a string ``scale_factor`` as 1 and an array one as its first
+        element, so either would open as wrong values with nothing reporting it.
+
+        Raises
+        ------
+        ValueError
+            If either attribute is not a single number.
+        """
+        packing = [k for k in ("scale_factor", "add_offset") if k in nc_var.ncattrs()]
+        for key in packing:
+            value = np.asarray(nc_var.getncattr(key))
+            if value.size != 1 or not np.issubdtype(value.dtype, np.number):
+                raise ValueError(
+                    f"netCDF variable {nc_var.name!r} in {path} has {key} {nc_var.getncattr(key)!r}, "
+                    f"which is not a single number, so WISER cannot unpack it"
+                )
+        return bool(packing)
 
     def __init__(
         self,
@@ -1762,6 +1839,8 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         self._scaling = self._read_scaling()
         self._validate_fill_separation()
         self._glt = self._read_glt()
+        self._band_cache: "OrderedDict[int, np.ndarray]" = OrderedDict()
+        self._band_cache_lock = threading.Lock()
 
     def _read_glt(self) -> Optional[Tuple[np.ndarray, np.ndarray]]:
         """Return the 0-based swath ``(rows, cols)`` each ortho pixel reads from.
@@ -2151,6 +2230,41 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
                 arr = super().get_image_data_subset(x, y, band, dx, dy, dband, filter_data_ignore_value)
         return self._unscale(arr)
 
+    def _read_band(self, band_index: int) -> np.ndarray:
+        """Return a copy of one band on the dataset's grid, in physical units, unmasked.
+
+        Decoding a band of a compressed netCDF variable costs seconds on a full
+        EMIT granule, and the display panes and the Stretch Builder each ask for
+        the same bands (#343), so decoded bands are kept, most recently used
+        last, up to :attr:`_BAND_CACHE_BYTES` in total.  A band larger than that
+        is returned but not kept.  Entries precede masking, so a data-ignore
+        change never makes one stale.  Every call returns a new array that the
+        caller may modify.
+
+        Raises
+        ------
+        RuntimeError
+            If GDAL has no band ``band_index``; nothing is kept for it.
+        """
+        with self._band_cache_lock:
+            arr = self._band_cache.get(band_index)
+            if arr is not None:
+                self._band_cache.move_to_end(band_index)
+                return arr.copy()
+
+            if self._glt is not None:
+                arr = self._read_ortho(0, 0, self.get_width(), self.get_height(), [band_index])
+            else:
+                with self._quiet_gdal_warnings():
+                    arr = super().get_band_data(band_index)
+            arr = self._unscale(arr)
+
+            if arr.nbytes <= self._BAND_CACHE_BYTES:
+                self._band_cache[band_index] = arr
+                while sum(a.nbytes for a in self._band_cache.values()) > self._BAND_CACHE_BYTES:
+                    self._band_cache.popitem(last=False)
+            return arr.copy()
+
     def get_band_data(self, band_index, filter_data_ignore_value=True):
         """
         Returns a numpy 2D array of the specified band's data.  The first band
@@ -2159,20 +2273,10 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         The numpy array is configured such that the pixel (x, y) values are at
         element array[x][y].
 
-        If the data-set has a "data ignore value" and filter_data_ignore_value
-        is also set to True, the array will be filtered such that any element
-        with the "data ignore value" will be filtered to NaN.  Note that this
-        filtering will impact performance.
-
-        This uses a context manager to quiet netcdf specific gdal warnings that
-        are extraneous
+        The band is unmasked and comes from the decoded-band cache that
+        :meth:`_read_band` describes; ``filter_data_ignore_value`` is not used.
         """
-        if self._glt is not None:
-            arr = self._read_ortho(0, 0, self.get_width(), self.get_height(), [band_index])
-        else:
-            with self._quiet_gdal_warnings():
-                arr = super().get_band_data(band_index, filter_data_ignore_value)
-        return self._unscale(arr)
+        return self._read_band(band_index)
 
     def sample_band_data(self, band_index, sample_factor: int):
         """
@@ -2183,12 +2287,11 @@ class NetCDF_GDALRasterDataImpl(GDALRasterDataImpl):
         are extraneous
         """
         if self._glt is not None:
-            band = self._read_ortho(0, 0, self.get_width(), self.get_height(), [band_index])
+            band = self._read_band(band_index)
             height, width = band.shape
-            arr = band[::sample_factor, ::sample_factor][: height // sample_factor, : width // sample_factor]
-        else:
-            with self._quiet_gdal_warnings():
-                arr = super().sample_band_data(band_index, sample_factor)
+            return band[::sample_factor, ::sample_factor][: height // sample_factor, : width // sample_factor]
+        with self._quiet_gdal_warnings():
+            arr = super().sample_band_data(band_index, sample_factor)
         return self._unscale(arr)
 
     def get_all_bands_at(self, x, y):

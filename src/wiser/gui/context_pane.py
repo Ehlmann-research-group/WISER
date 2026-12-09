@@ -156,8 +156,8 @@ class ContextPane(RasterPane):
                 if ds_id not in self._display_bands:
                     display_bands = self._initial_display_bands(dataset)
                     self._display_bands[ds_id] = display_bands
-                bands = self._display_bands[ds_id]
-                stretches = self._app_state.get_stretches(ds_id, bands)
+                bands = self._effective_display(rasterview_pos, ds_id)[0]
+                stretches = self._panel_stretches(rasterview_pos, ds_id, bands)
 
             rasterview.set_raster_data(dataset, bands, stretches)
             self._apply_colormap(rasterview)

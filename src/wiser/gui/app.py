@@ -31,7 +31,7 @@ from wiser.gui.permanent_plugins.pca_plugin import PCAPlugin
 from wiser.gui.sav_golay import SavGolayPlugin
 from wiser.gui.spectral_angle_mapper_tool import SAMTool
 from wiser.gui.spectral_feature_fitting_tool import SFFTool
-from wiser.raster import RasterDataSet, roi_export
+from wiser.raster import RasterDataSet
 from wiser.raster.data_cache import DataCache
 from wiser.raster.dataset import GeographicLinkState, reference_pixel_to_target_pixel_ds
 from wiser.raster.selection import SinglePixelSelection
@@ -298,8 +298,6 @@ class DataVisualizerApp(QMainWindow):
         self._main_view.display_bands_change.connect(self._on_display_bands_change)
         self._main_view.roi_selection_changed.connect(self._on_roi_selection_changed)
 
-        self._main_view.get_stretch_builder().stretch_changed.connect(self._on_stretch_changed)
-
         self._zoom_pane.viewport_change.connect(self._on_zoom_viewport_change)
         self._zoom_pane.click_pixel.connect(self._on_zoom_raster_pixel_select)
         self._zoom_pane.visibility_change.connect(self._on_zoom_visibility_changed)
@@ -455,7 +453,8 @@ class DataVisualizerApp(QMainWindow):
 
         self._help_menu = self.menuBar().addMenu(self.tr("&Help"))
 
-        if platform.system() == "Windows":
+        # macOS has "About WISER" in the application menu instead.
+        if platform.system() != "Darwin":
             act = self._help_menu.addAction(self.tr("About WISER"))
             act.setMenuRole(QAction.AboutRole)
             act.triggered.connect(self.show_about_dialog)
@@ -1095,19 +1094,8 @@ class DataVisualizerApp(QMainWindow):
         self.restoreState(settings.value("window-state"))
 
     def import_regions_of_interest(self):
-        selected = QFileDialog.getOpenFileName(
-            self,
-            self.tr("Import Regions of Interest"),
-            self._app_state.get_current_dir(),
-            self.tr("GeoJSON files (*.geojson);;All Files (*)"),
-        )
-
-        if selected[0]:
-            rois = roi_export.import_geojson_file_to_rois(selected[0])
-            for roi in rois:
-                self._app_state.add_roi(roi, make_name_unique=True)
-
-            # self.roi_selection_changed.emit(None, None)
+        """Imports ROIs from a GeoJSON file onto the dataset of the Main View's active tile."""
+        self._main_view._on_import_regions_of_interest(self._main_view.get_active_rasterview())
 
     def import_spectra_from_textfile(self):
         selected = QFileDialog.getOpenFileName(
@@ -1514,19 +1502,6 @@ class DataVisualizerApp(QMainWindow):
             # Set the "active spectrum" based on the current config and the
             # appropriate dataset
             self._update_linked_active_spectrum(ds, spectrum_ds, ds_point)
-
-    def _on_stretch_changed(self, ds_id: int, bands: Tuple, stretches: List):
-        """
-        Receive stretch-change events from the Stretch Builder and record them
-        in the application state.  Interested widgets can register for the
-        state-change events on the application state.
-        """
-
-        # print(f'Contrast stretch changed to:')
-        # for s in stretches:
-        #     print(f' * {s}')
-
-        self._app_state.set_stretches(ds_id, bands, stretches)
 
     def _on_zoom_visibility_changed(self, visible):
         """

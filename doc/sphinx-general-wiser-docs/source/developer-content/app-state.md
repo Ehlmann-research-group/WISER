@@ -300,6 +300,12 @@ A stretch is defined by its type plus parameters (conditioner, histogram bounds,
 and low/high endpoints). When a dataset is removed, its stretches are removed too
 (`remove_dataset()` prunes `_stretches`).
 
+`_stretches` is the dataset's shared stretch. A main-window panel can be given
+its own stretch for a band (and its own bands) from the Stretch Builder or Band
+Chooser with "Apply to every pane" unticked; they are kept in the main view's
+`RasterPane._panel_stretch_overrides` and `_panel_display_overrides`, session-only, and they
+are not written to projects (saving them is tracked in #771).
+
 The `StretchBuilder` dialog's working state — histogram bins/edges, raw vs.
 normalized band data, slider-link toggles — is `[EPHEMERAL]`/`[DERIVED]`: it is
 recomputed each time the dialog opens and only the committed stretch is written

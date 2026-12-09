@@ -1,7 +1,7 @@
 import logging
 import os
 import traceback
-from typing import Union, Dict, List, Optional, Tuple
+from typing import Any, Union, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import *
 from PySide6.QtGui import *
@@ -18,6 +18,7 @@ from .permanent_plugins.pca_plugin import PCAPlugin
 from .plugin_utils import add_plugin_context_menu_items
 from .rasterpane import RasterPane
 from .rasterview import RasterView, linked_scale_ratio, reference_point_to_target_point_rasterview
+from .render_progress import RenderProgress, render_progress
 from .sav_golay import SavGolayDialog
 from .scatter_plot_2D import ScatterPlot2DDialog
 from .smooth_filter import SmoothingFilterDialog, SmoothingFilterKind
@@ -60,6 +61,17 @@ class MainViewWidget(RasterPane):
         )
         self._stretch_builder = StretchBuilderDialog(parent=self, app_state=app_state)
         self._export_image = ExportImageDialog(parent=self)
+
+        # Set by _on_stretch_builder before the stretch builder is shown: the
+        # panel position, dataset ID and display bands it is shown for, and the
+        # dataset's shared stretches for those bands and that panel's own
+        # stretches for the dataset at that time, which a Cancel restores.
+        self._stretch_builder_panel: Tuple[Tuple[int, int], int, Tuple]
+        self._stretch_builder_opened_with: Tuple[List, Dict[Tuple[Tuple[int, int], int, int], Any]]
+        self._stretch_builder.stretch_changed.connect(self._on_builder_stretch_changed)
+        self._stretch_builder.rejected.connect(self._on_builder_rejected)
+        self._app_state.stretch_change_cancelled.connect(self._on_stretch_change_cancelled)
+
         self._link_view_scrolling = False
         self._link_view_state = GeographicLinkState.NO_LINK
 
@@ -310,7 +322,126 @@ class MainViewWidget(RasterPane):
         super()._on_dataset_added(ds_id, view_dataset)
         self._set_dataset_tools_button_state()
 
+    def _on_dataset_removed(self, ds_id):
+        """
+        Override the base-class implementation to also drop the panels' own
+        display settings for the dataset.
+        """
+        self._drop_panel_overrides(lambda pos, key_ds_id: key_ds_id == ds_id)
+        super()._on_dataset_removed(ds_id)
+
+    def _set_local_display_bands(
+        self, pos: Tuple[int, int], ds_id: int, bands: Tuple, colormap: Optional[str]
+    ):
+        """
+        Give the panel at ``pos`` its own bands and colormap for dataset
+        ``ds_id``; the other panels, the Context pane and the Zoom pane keep
+        theirs.
+        """
+        bands = tuple(bands)
+        self._panel_display_overrides[(pos, ds_id)] = (bands, colormap)
+        stretches = self._panel_stretches(pos, ds_id, bands)
+        self._rasterviews[pos].set_display_bands(bands, stretches=stretches, colormap=colormap)
+
+    def _drop_panel_overrides(self, matches):
+        """
+        Drop the panels' own display settings whose ``(position, dataset ID)``
+        satisfies ``matches(pos, ds_id)``.
+        """
+        for overrides in (self._panel_display_overrides, self._panel_stretch_overrides):
+            for key in [k for k in overrides if matches(*k[:2])]:
+                del overrides[key]
+
+    def _on_stretch_builder(self, checked=False, rasterview_pos=(0, 0)):
+        """
+        Show the Stretch Builder for the panel at ``rasterview_pos``, with its
+        "apply to every pane" option ticked unless the panel has its own
+        stretch for a band it shows, and record the stretches a Cancel restores.
+        """
+        rasterview = self.get_rasterview(rasterview_pos)
+        dataset = rasterview.get_raster_data()
+        ds_id = dataset.get_id()
+        bands = rasterview.get_display_bands()
+        own = {k: v for k, v in self._panel_stretch_overrides.items() if k[:2] == (rasterview_pos, ds_id)}
+        self._stretch_builder_panel = (rasterview_pos, ds_id, tuple(bands))
+        self._stretch_builder_opened_with = (self._app_state.get_stretches(ds_id, bands), own)
+        has_own = any((rasterview_pos, ds_id, b) in own for b in bands)
+        self._stretch_builder.show(dataset, bands, rasterview.get_stretches(), apply_globally=not has_own)
+
+    def _on_builder_stretch_changed(self, ds_id: int, bands: Tuple, stretches: List, apply_globally: bool):
+        """
+        Apply a Stretch Builder change.  Applied globally, the change goes to
+        the application state, and the panel the builder was shown for drops
+        its own stretches for ``bands``.  Otherwise it becomes that panel's own
+        stretches, and only that panel re-renders.  A cancelled render puts
+        back the panel's own stretches (the application state restores the
+        shared ones) and reloads the builder from what the panel shows.
+        """
+        pos = self._stretch_builder_panel[0]
+        keys = [(pos, ds_id, b) for b in bands]
+        own = self._panel_stretch_overrides
+        previous = {k: own.pop(k) for k in keys if k in own}
+
+        with render_progress(self.tr("Applying contrast stretch..."), cancellable=True) as progress:
+            if apply_globally:
+                self._app_state.set_stretches(ds_id, bands, stretches)
+            else:
+                own.update(zip(keys, stretches))
+                self._render_panel_stretches(pos, ds_id)
+
+        if progress.was_cancelled():
+            for key in keys:
+                own.pop(key, None)
+            own.update(previous)
+            self._reload_stretch_builder()
+
+    def _on_builder_rejected(self):
+        """
+        Put back the shared stretches and the panel's own stretches the Stretch
+        Builder was shown with, re-rendering each pane that changed once.
+        """
+        pos, ds_id, bands = self._stretch_builder_panel
+        shared, own = self._stretch_builder_opened_with
+        for key in [k for k in self._panel_stretch_overrides if k[:2] == (pos, ds_id)]:
+            del self._panel_stretch_overrides[key]
+        self._panel_stretch_overrides.update(own)
+        with render_progress(self.tr("Applying contrast stretch..."), cancellable=False):
+            self._app_state.set_stretches(ds_id, bands, shared)
+
+    def _on_stretch_change_cancelled(self, ds_id: int, bands: Tuple):
+        """
+        After a cancelled shared stretch change for the dataset and bands the
+        Stretch Builder is showing, reload the builder from what its panel
+        shows.  A change made inside an open render, as the builder's own
+        changes are, is reloaded by the owner of that render when it ends.
+        """
+        if RenderProgress.active() is not None or not self._stretch_builder.isVisible():
+            return
+        _, builder_ds_id, builder_bands = self._stretch_builder_panel
+        if ds_id != builder_ds_id or tuple(bands) != builder_bands:
+            return
+        self._reload_stretch_builder()
+
+    def _reload_stretch_builder(self):
+        """Reload the Stretch Builder from what its panel shows; emits no ``stretch_changed``."""
+        pos, ds_id, bands = self._stretch_builder_panel
+        self._stretch_builder.reload_stretches(self._panel_stretches(pos, ds_id, bands))
+
     def _on_import_regions_of_interest(self, rasterview):
+        """
+        Imports ROIs from a GeoJSON file onto the dataset ``rasterview`` shows.
+        No ROI is created, and the user is told why, when the raster-view
+        shows no dataset or the file cannot be mapped onto the dataset.
+        """
+        dataset = rasterview.get_raster_data()
+        if dataset is None:
+            QMessageBox.warning(
+                self,
+                self.tr("Cannot Import ROIs"),
+                self.tr("Show a dataset in the main view to import ROIs onto it."),
+            )
+            return
+
         selected = QFileDialog.getOpenFileName(
             self,
             self.tr("Import Regions of Interest"),
@@ -319,25 +450,48 @@ class MainViewWidget(RasterPane):
         )
 
         if selected[0]:
-            rois = roi_export.import_geojson_file_to_rois(selected[0])
+            try:
+                rois = roi_export.import_geojson_file_to_rois(selected[0], dataset)
+            except ValueError as e:
+                QMessageBox.warning(self, self.tr("Cannot Import ROIs"), str(e))
+                return
             for roi in rois:
                 self._app_state.add_roi(roi, make_name_unique=True)
 
             self.roi_selection_changed.emit(None, None)
 
     def _on_export_regions_of_interest(self, rasterview):
+        dataset = rasterview.get_raster_data()
+        proceed, non_earth_crs = self._roi_export_non_earth_crs(dataset)
+        if not proceed:
+            return
+
+        # TODO(#912):  Export only the ROIs drawn on this dataset, once an ROI
+        #     records the dataset it was drawn on.
+        answer = QMessageBox.question(
+            self,
+            self.tr("Export All ROIs"),
+            self.tr(
+                'Every ROI is placed at its pixel positions on "{0}", using that dataset\'s '
+                "georeferencing.  An ROI drawn on a different image is placed as if it had been "
+                "drawn on this one.  Export all ROIs?"
+            ).format(dataset.get_name()),
+        )
+        if answer != QMessageBox.Yes:
+            return
+
         selected = QFileDialog.getSaveFileName(
             self,
-            self.tr("Export All Regions of Interest"),
+            self.tr('Export All Regions of Interest (placed on "{0}")').format(dataset.get_name()),
             self._app_state.get_current_dir(),
             self.tr("GeoJSON files (*.geojson);;All Files (*)"),
         )
 
         if selected[0]:
             all_rois = self._app_state.get_rois()
-            # TODO(donnie):  Find all ROIs compatible with the rasterview's
-            #     current data-set.
-            roi_export.export_roi_list_to_geojson_file(all_rois, selected[0])
+            roi_export.export_roi_list_to_geojson_file(
+                all_rois, dataset, selected[0], non_earth_crs=non_earth_crs
+            )
 
     def _on_export_image_visible_area(self, rasterview):
         visible = rasterview.get_visible_region()
@@ -405,6 +559,11 @@ class MainViewWidget(RasterPane):
             self._app_state.show_status_text(msg, 10)
 
         self._init_rasterviews(new_dim)
+        self._drop_panel_overrides(lambda pos, ds_id: pos not in self._rasterviews)
+        # The Stretch Builder's panel may have left the layout; keep the changes
+        # made so far and close it.
+        if self._stretch_builder.isVisible() and self._stretch_builder_panel[0] not in self._rasterviews:
+            self._stretch_builder.accept()
 
         self._set_dataset_tools_button_state()
         self._set_link_views_button_state()

@@ -27,7 +27,7 @@
    <item row="3" column="0">
     <widget class="QCheckBox" name="chk_apply_globally">
      <property name="toolTip">
-      <string>Checked: the Context pane, main window and Zoom pane all change. Unchecked: only the pane this dialog was opened from changes. Every panel within one pane that shows this dataset always uses the same bands.</string>
+      <string>Checked: the dataset's shared display changes, that is the Context pane, the Zoom pane and every main-view panel without its own bands. Unchecked: only the panel this dialog was opened from changes. Main-view panels given their own bands keep them.</string>
      </property>
      <property name="text">
       <string>&amp;Apply to every pane showing this dataset</string>

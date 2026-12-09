@@ -1,7 +1,7 @@
 import math
 import os
 from enum import Enum
-from typing import List, Optional, Tuple, Dict, Union
+from typing import Any, List, Optional, Tuple, Dict, Union
 import numpy as np
 from astropy import units as u
 
@@ -29,6 +29,7 @@ from wiser.raster.dataset import (
     transform_geo_coord,
 )
 from wiser.raster.dataset import DisplayBands, find_display_bands
+from wiser.raster.mosaic_ingestion import is_dataset_georeferenced
 from wiser.raster.roi import RegionOfInterest
 from wiser.raster.selection import SelectionType, SinglePixelSelection
 from wiser.raster.spectra_export import export_roi_pixel_spectra
@@ -325,6 +326,14 @@ class RasterPane(QWidget):
         # by dataset ID.  Datasets with no entry are displayed without one.
         self._colormaps: Dict[int, Optional[str]] = {}
 
+        # The (bands, colormap) a panel shows a dataset with in place of the
+        # pane's, keyed by (panel position, dataset ID), and the stretch a panel
+        # shows a band with in place of the application state's, keyed by
+        # (panel position, dataset ID, band).  Only main-view panels get them.
+        # Kept for the session only; projects do not save them.
+        self._panel_display_overrides: Dict[Tuple[Tuple[int, int], int], Tuple[Tuple, Optional[str]]] = {}
+        self._panel_stretch_overrides: Dict[Tuple[Tuple[int, int], int, int], Any] = {}
+
         self._size_hint = size_hint
         self._embed_toolbar = embed_toolbar
 
@@ -433,7 +442,7 @@ class RasterPane(QWidget):
             ":/icons/zoom-in.svg",
             self.tr("Zoom in"),
             self,
-            QKeySequence.ZoomIn,
+            QKeySequence.keyBindings(QKeySequence.ZoomIn) + [QKeySequence("Ctrl+=")],
         )
         self._act_zoom_in.triggered.connect(self._on_zoom_in)
 
@@ -474,7 +483,7 @@ class RasterPane(QWidget):
             ":/icons/add-roi.svg",
             self.tr("Add new Region of Interest"),
             self,
-            QKeySequence.ZoomIn,
+            [QKeySequence("Ctrl+Shift+R")],
         )
         self._act_create_roi.triggered.connect(self._on_create_roi)
 
@@ -1137,8 +1146,8 @@ class RasterPane(QWidget):
                 display_bands = self._initial_display_bands(dataset)
                 self._display_bands[ds_id] = display_bands
 
-            bands = self._display_bands[ds_id]
-            stretches = self._app_state.get_stretches(ds_id, bands)
+            bands = self._effective_display(rasterview_pos, ds_id)[0]
+            stretches = self._panel_stretches(rasterview_pos, ds_id, bands)
 
         rasterview.set_raster_data(dataset, bands, stretches)
         self._apply_colormap(rasterview)
@@ -1186,16 +1195,55 @@ class RasterPane(QWidget):
         self._display_bands[ds_id] = bands
         self._colormaps[ds_id] = colormap
 
-        # If the specified data set is the one currently being displayed, update
-        # the UI display.
-        for rv in self._rasterviews.values():
+        # Update every raster-view showing the dataset with the pane's bands,
+        # except those whose panel has its own bands for the dataset.
+        for pos, rv in self._rasterviews.items():
             rv_dataset = rv.get_raster_data()
-            if rv_dataset is not None and ds_id == rv_dataset.get_id():
-                # Get the stretches at the same time, so that we only update the
-                # raster-view once.
-                stretches = self._app_state.get_stretches(ds_id, bands)
+            if rv_dataset is None or rv_dataset.get_id() != ds_id:
+                continue
+            if (pos, ds_id) in self._panel_display_overrides:
+                continue
+            # Get the stretches at the same time, so that we only update the
+            # raster-view once.
+            stretches = self._panel_stretches(pos, ds_id, bands)
+            rv.set_display_bands(bands, stretches=stretches, colormap=colormap)
 
-                rv.set_display_bands(bands, stretches=stretches, colormap=colormap)
+    def _effective_display(self, pos: Tuple[int, int], ds_id: int) -> Tuple[Tuple, Optional[str]]:
+        """The ``(bands, colormap)`` the panel at ``pos`` shows dataset ``ds_id`` with."""
+        own = self._panel_display_overrides.get((pos, ds_id))
+        if own is not None:
+            return own
+        return self._display_bands[ds_id], self._colormaps.get(ds_id)
+
+    def _panel_stretches(self, pos: Tuple[int, int], ds_id: int, bands: Tuple) -> List:
+        """
+        The stretches, one per band of ``bands``, the panel at ``pos`` shows
+        dataset ``ds_id`` with: the panel's own, else the application state's.
+        """
+        shared = self._app_state.get_stretches(ds_id, bands)
+        return [self._panel_stretch_overrides.get((pos, ds_id, b), s) for b, s in zip(bands, shared)]
+
+    def _render_panel_stretches(self, pos: Tuple[int, int], ds_id: int):
+        """
+        Re-render the panel at ``pos`` with its stretches if it shows dataset
+        ``ds_id`` and any of them is not the one it shows now.
+        """
+        rv = self._rasterviews.get(pos)
+        if rv is None or rv.get_raster_data() is None or rv.get_raster_data().get_id() != ds_id:
+            return
+        stretches = self._panel_stretches(pos, ds_id, rv.get_display_bands())
+        if all(new is old for new, old in zip(stretches, rv.get_stretches())):
+            return
+        rv.set_stretches(stretches)
+
+    def _set_local_display_bands(
+        self, pos: Tuple[int, int], ds_id: int, bands: Tuple, colormap: Optional[str]
+    ):
+        """
+        Apply a band-chooser choice made for the panel at ``pos`` that is not
+        applied to every pane.  A ``RasterPane`` applies it to all its panels.
+        """
+        self.set_display_bands(ds_id, bands, colormap=colormap)
 
     def _apply_colormap(self, rasterview: RasterView):
         """
@@ -1205,7 +1253,7 @@ class RasterPane(QWidget):
         dataset = rasterview.get_raster_data()
         if dataset is None:
             return
-        colormap = self._colormaps.get(dataset.get_id())
+        colormap = self._effective_display(self._get_rasterview_position(rasterview), dataset.get_id())[1]
         if colormap is not None:
             rasterview.set_display_bands(
                 rasterview.get_display_bands(), stretches=rasterview.get_stretches(), colormap=colormap
@@ -1540,6 +1588,7 @@ class RasterPane(QWidget):
 
         rasterview = self.get_rasterview(rasterview_pos)
         dataset = rasterview.get_raster_data()
+        ds_id = dataset.get_id()
         display_bands = rasterview.get_display_bands()
         colormap = rasterview.get_colormap()
         dialog = BandChooserDialog(
@@ -1548,6 +1597,7 @@ class RasterPane(QWidget):
             display_bands,
             colormap=colormap,
             can_apply_global=not singular_update,
+            apply_globally=(rasterview_pos, ds_id) not in self._panel_display_overrides,
             parent=self,
         )
         dialog.setModal(True)
@@ -1556,14 +1606,16 @@ class RasterPane(QWidget):
             bands = dialog.get_display_bands()
             is_global = dialog.apply_globally() and not singular_update
             colormap = dialog.get_colormap_name()
+            if is_global:
+                self._panel_display_overrides.pop((rasterview_pos, ds_id), None)
             if not singular_update:
-                self.display_bands_change.emit(dataset.get_id(), bands, colormap, is_global)
+                self.display_bands_change.emit(ds_id, bands, colormap, is_global)
 
             # Only update our display bands if the change was not global, since
             # if it was, the main application controller will change everybody's
             # display bands.
             if not is_global:
-                self.set_display_bands(dataset.get_id(), bands, colormap=colormap)
+                self._set_local_display_bands(rasterview_pos, ds_id, bands, colormap)
 
     def _on_stretch_builder(self, checked=False, rasterview_pos=(0, 0)):
         """Show the Stretch Builder on behalf of the specified raster-view."""
@@ -1581,17 +1633,10 @@ class RasterPane(QWidget):
         )
 
     def _on_stretch_changed(self, ds_id, bands):
-        # Iterate through all rasterviews.  If any is displaying the dataset
-        # that changed stretch, update its stretches.
-        for rv in self._rasterviews.values():
-            dataset = rv.get_raster_data()
-            if dataset is None:
-                continue
-
-            if dataset.get_id() == ds_id:
-                bands = rv.get_display_bands()
-                stretches = self._app_state.get_stretches(ds_id, bands)
-                rv.set_stretches(stretches)
+        # Update the stretches of every raster-view displaying the dataset; a
+        # panel with its own stretch for each band shown keeps its image.
+        for pos in self._rasterviews:
+            self._render_panel_stretches(pos, ds_id)
 
     def _on_zoom_in(self, evt):
         """Zoom in the zoom-view by one level."""
@@ -1914,16 +1959,55 @@ class RasterPane(QWidget):
         spectrum = ROIAverageSpectrum(rasterview.get_raster_data(), roi)
         self._app_state.set_active_spectrum(spectrum)
 
+    def _roi_export_non_earth_crs(self, dataset: RasterDataSet) -> Tuple[bool, bool]:
+        """
+        Returns ``(proceed, non_earth_crs)`` for exporting ROIs drawn on
+        ``dataset`` to GeoJSON.  ``proceed`` is False, and nothing is to be
+        exported, when ``dataset`` is not georeferenced (after telling the user
+        why) or the user cancels.  ``non_earth_crs`` is the argument for the
+        export: False for an Earth CRS, True when its CRS has no transformation
+        to WGS84 and the user confirms the export.
+        """
+        if not is_dataset_georeferenced(dataset):
+            QMessageBox.warning(
+                self,
+                self.tr("Cannot Export ROIs"),
+                self.tr(
+                    'Dataset "{0}" is not georeferenced, so its ROIs cannot be exported to GeoJSON, '
+                    "which records longitude and latitude."
+                ).format(dataset.get_name()),
+            )
+            return (False, False)
+        if roi_export.has_wgs84_transformation(dataset.get_spatial_ref()):
+            return (True, False)
+        result = QMessageBox.question(
+            self,
+            self.tr("Export ROIs in a Non-Earth CRS?"),
+            self.tr(
+                'The CRS "{0}" of dataset "{1}" is not an Earth CRS, so the GeoJSON file will be in '
+                "longitude and latitude of that CRS, not WGS84, and will not line up with Earth maps.  "
+                "Export anyway?"
+            ).format(dataset.get_spatial_ref().GetName(), dataset.get_name()),
+        )
+        return (result == QMessageBox.Yes, True)
+
     def _on_export_region_of_interest(self, roi: RegionOfInterest, rasterview: RasterView) -> None:
+        dataset = rasterview.get_raster_data()
+        proceed, non_earth_crs = self._roi_export_non_earth_crs(dataset)
+        if not proceed:
+            return
+
         selected = QFileDialog.getSaveFileName(
             self,
-            self.tr("Export Region of Interest:  {0}").format(roi.get_name()),
+            self.tr('Export Region of Interest:  {0} (placed on "{1}")').format(
+                roi.get_name(), dataset.get_name()
+            ),
             self._app_state.get_current_dir(),
             self.tr("GeoJSON files (*.geojson);;All Files (*)"),
         )
 
         if selected[0]:
-            roi_export.export_roi_to_geojson_file(roi, selected[0])
+            roi_export.export_roi_to_geojson_file(roi, dataset, selected[0], non_earth_crs=non_earth_crs)
 
     def _on_export_roi_pixel_spectra(self, roi: RegionOfInterest, rasterview: RasterView) -> None:
         # If the ROI has a lot of pixels, confirm with the user.

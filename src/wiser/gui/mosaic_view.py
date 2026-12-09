@@ -18,7 +18,9 @@ Later issues fill in the two layers, both drawn through the seams stubbed here:
 
 import logging
 import math
+import threading
 from collections import OrderedDict
+from concurrent.futures import Future
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Dict, List, Optional, Set, Tuple
 
@@ -153,6 +155,28 @@ def _render_scene_layers(
         except Exception:  # noqa: BLE001 — a bad scene must not break the batch
             pass
     return out
+
+
+class _ReadGate:
+    """
+    Lets scheduler-thread read callbacks reach a :class:`MosaicView` only while it exists.
+
+    The view's ``destroyed`` signal calls :meth:`close`, which clears ``is_open`` under
+    ``lock`` and cancels the latest read if it has not started. Callbacks emit only
+    while holding ``lock`` with ``is_open`` set, so no emit targets a deleted view.
+    Holds no reference to the view, so it outlives the C++ object safely.
+    """
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.is_open = True
+        self.pending_future: Optional[Future] = None
+
+    def close(self) -> None:
+        with self.lock:
+            self.is_open = False
+        if self.pending_future is not None:
+            self.pending_future.cancel()
 
 
 # Vector-overlay styling (#636), matching the ENVI reference: green footprint
@@ -324,7 +348,9 @@ class MosaicView(QWidget):
         # background read once the camera settles for _PIXEL_READ_DEBOUNCE_MS. Reads are
         # submitted to the scheduler (when available); cached tiles (including a nearest
         # other-bucket fallback) keep drawing in the interim so there is no black frame.
-        self._pending_future = None
+        self._read_gate = _ReadGate()
+        read_gate = self._read_gate
+        self.destroyed.connect(lambda *_: read_gate.close())
         self._debounce_timer = QTimer(self)
         self._debounce_timer.setSingleShot(True)
         self._debounce_timer.setInterval(_PIXEL_READ_DEBOUNCE_MS)
@@ -615,19 +641,26 @@ class MosaicView(QWidget):
             self._apply_pixel_read((epoch, submitted, _render_scene_layers(jobs)))
             return
 
+        read_gate = self._read_gate
+
         def _done(future, epoch=epoch, submitted=submitted):
             # Runs on the scheduler thread; hop back to the GUI thread via the signal.
+            if not read_gate.is_open:
+                return
             try:
                 results = future.result()
             except Exception:  # noqa: BLE001 — surface nothing rather than crash a worker
                 logger.exception("Mosaic pixel read failed")
                 results = []
-            self._read_ready.emit((epoch, submitted, results))
+            with read_gate.lock:
+                if read_gate.is_open:
+                    self._read_ready.emit((epoch, submitted, results))
 
-        self._pending_future = self._app_services.scheduler.submit_thread(
+        future = self._app_services.scheduler.submit_thread(
             PriorityClass.BACKGROUND, _render_scene_layers, jobs
         )
-        self._pending_future.add_done_callback(_done)
+        read_gate.pending_future = future
+        future.add_done_callback(_done)
 
     def _apply_pixel_read(self, payload) -> None:
         """
