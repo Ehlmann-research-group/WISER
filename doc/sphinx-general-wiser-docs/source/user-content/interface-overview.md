@@ -5,7 +5,9 @@ A tour of the main window and the settings that apply across every tool.
 ```{tip}
 To *use* these controls rather than read about them, start with {doc}`Tutorial 1
 — Your First Scene <../tutorials/01-first-look>`, which uses the panes, band
-chooser and contrast stretch on real data.
+chooser and contrast stretch on real data. For panning, zooming and what the
+boxes over the images mean, see {doc}`Navigation Basics
+<../tutorials/navigation-basics>`.
 ```
 
 ## The main window

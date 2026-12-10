@@ -56,7 +56,7 @@ os.chdir(SRC)
 # script; the grab is identical either way.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtCore import QPoint, Qt, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QMainWindow  # noqa: E402
 
 from test_utils.test_model import WiserTestModel  # noqa: E402
@@ -423,8 +423,17 @@ def first_look():
     s.fit()
     s.shot("t1_loaded")
 
+    # A reader reaches Step 2 at 100%: opening a file does not zoom it to fit.
+    # The Zoom pane takes four times the main window's zoom when it is first
+    # shown inside a visible window, and pump() ends in QApplication.quit(),
+    # which hides the main window, so show it again before the pane toggles.
+    s.main_pane()._act_zoom_to_actual.trigger()
+    s.pump()
+    s.win.show()
+    s.soft_pump()
     s.show_all_panes()
     s.fit()
+    s.win.show()
     s.shot("t1_all_panes")
 
     rv = s.rv()
@@ -561,6 +570,229 @@ def cir():
     s.display(ds, bands=(3, 2, 1))
     s.stretch_2_5()
     s.shot("t1_cir_composite")
+    s.close()
+
+
+# --------------------------------------------------------------------------
+# Navigation Basics (bundled)
+# --------------------------------------------------------------------------
+
+NAVY = "#1f3a93"
+ORANGE = "#e8590c"
+
+
+def _font(size: int):
+    from PIL import ImageFont
+
+    for name in ("Arial Bold.ttf", "DejaVuSans-Bold.ttf", "Arial.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def _tag(draw, xy, text, font, fill=NAVY):
+    """Draw *text* in white on a filled box whose top-left corner is *xy*."""
+    x0, y0, x1, y1 = draw.textbbox(xy, text, font=font)
+    draw.rectangle([x0 - 8, y0 - 6, x1 + 8, y1 + 6], fill=fill)
+    draw.text(xy, text, fill="#ffffff", font=font)
+
+
+def _hang_labels(img, marks, font_size, above=False, highlight=()):
+    """Return *img* with a name hung off each control in *marks*.
+
+    *marks* is a list of ``((x0, y0, x1, y1), label)`` boxes in image pixels,
+    sorted left to right. Leader lines run from each control into a white band
+    below (or above) the image, one row per control, with the rightmost control
+    on the row nearest the image; every label then sits to the right of its own
+    line and clear of the others. Labels in *highlight* are drawn in orange and
+    their controls boxed.
+    """
+    from PIL import Image, ImageDraw
+
+    font = _font(font_size)
+    row_h = font_size + 14
+    band = len(marks) * row_h + 10
+    probe = ImageDraw.Draw(img)
+    width = max(
+        [img.width]
+        + [int((b[0] + b[2]) / 2) + 14 + int(probe.textlength(label, font=font)) for b, label in marks]
+    )
+    canvas = Image.new("RGB", (width, img.height + band), "#ffffff")
+    top = band if above else 0
+    canvas.paste(img, (0, top))
+    draw = ImageDraw.Draw(canvas)
+    for i, ((x0, y0, x1, y1), label) in enumerate(marks):
+        colour = ORANGE if label in highlight else NAVY
+        row = len(marks) - 1 - i
+        x = (x0 + x1) / 2
+        if above:
+            edge, y = top + y0, band - 10 - row * row_h - row_h / 2
+        else:
+            edge, y = top + y1, img.height + 10 + row * row_h + row_h / 2
+        if label in highlight:
+            draw.rounded_rectangle(
+                [x0 - 4, top + y0 - 4, x1 + 4, top + y1 + 4], radius=6, outline=ORANGE, width=4
+            )
+        draw.line([(x, edge), (x, y), (x + 8, y)], fill=colour, width=3)
+        draw.text((x + 14, y), label, fill=colour, font=font, anchor="lm")
+    return canvas
+
+
+def _save_annotated(canvas, name: str) -> None:
+    path = OUT / f"{name}.png"
+    canvas.save(path, "PNG", optimize=True)
+    _shrink(path)
+    print(f"  -> {path.name}")
+
+
+def _grab_image(widget):
+    """Grab *widget* into a PIL image; returns ``(image, device_pixel_ratio)``."""
+    from PIL import Image
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    raw = OUT / "_nav_raw.png"
+    widget.grab().save(str(raw))
+    img = Image.open(raw).convert("RGB")
+    raw.unlink()
+    return img, img.width / widget.width()
+
+
+def _box(widget, ancestor, ratio):
+    """*widget*'s rectangle in *ancestor*'s grab, in image pixels."""
+    tl = widget.mapTo(ancestor, QPoint(0, 0))
+    return tuple(int(v * ratio) for v in (tl.x(), tl.y(), tl.x() + widget.width(), tl.y() + widget.height()))
+
+
+def _dock_of(widget):
+    while widget is not None and not hasattr(widget, "setFloating"):
+        widget = widget.parentWidget()
+    return widget
+
+
+@scene("navigation")
+def navigation():
+    """Navigation Basics: the panes, the zoom controls and a split main window."""
+    from PIL import ImageDraw
+
+    s = Shoot()
+    s.open(CAMPUS)
+    s.fit()
+    # pump() ends in QApplication.quit(), which hides the main window. The Zoom
+    # pane takes its initial zoom (four times the main window's) only when it
+    # is first shown inside a visible window, and the main window outlines the
+    # Zoom pane's view only while the pane is visible, so show the window again
+    # before the pane toggles and before the grab.
+    s.win.show()
+    s.soft_pump()
+    s.show_all_panes()
+    s.fit()
+    s.tm.click_raster_coord_main_view_rv((0, 0), (60, 60))
+    s.pump()
+    s.win.show()
+    s.soft_pump()
+
+    win = s.win
+    win.grab()
+    s.soft_pump()
+    img, ratio = _grab_image(win)
+    draw = ImageDraw.Draw(img)
+    font = _font(int(20 * ratio))
+    panes = [
+        (win._main_view, "Main window"),
+        (_dock_of(win._context_pane), "Context"),
+        (_dock_of(win._zoom_pane), "Zoom"),
+        (_dock_of(win._spectrum_plot), "Spectrum Plot"),
+        (_dock_of(win._dataset_info), "Dataset Info"),
+    ]
+    for widget, label in panes:
+        x0, y0, x1, y1 = _box(widget, win, ratio)
+        draw.rectangle([x0 + 1, y0 + 1, x1 - 2, y1 - 2], outline=NAVY, width=int(3 * ratio))
+        _tag(draw, (x0 + int(40 * ratio), y1 - int(50 * ratio)), label, font)
+    _save_annotated(img, "nav_panes")
+
+    mv = win._main_view
+    zoom_group = [
+        (mv._act_zoom_in, "Zoom in"),
+        (mv._act_zoom_out, "Zoom out"),
+        (mv._act_zoom_to_actual, "Zoom to actual size"),
+        (mv._act_zoom_to_fit, "Zoom to fit"),
+        (mv._act_cbox_zoom, "Zoom percentage box"),
+    ]
+    img, ratio = _grab_image(win)
+    toolbars = (win._main_toolbar, win._image_toolbar)
+    boxes = [
+        (_box(next(filter(None, (tb.widgetForAction(act) for tb in toolbars))), win, ratio), label)
+        for act, label in zoom_group
+    ]
+    left, top = boxes[0][0][0] - int(12 * ratio), boxes[0][0][1] - int(3 * ratio)
+    right, bottom = boxes[-1][0][2] + int(12 * ratio), boxes[-1][0][3] + int(3 * ratio)
+    strip = img.crop((left, top, right, bottom))
+    scale = 2
+    strip = strip.resize((strip.width * scale, strip.height * scale))
+    marks = [(tuple((v - o) * scale for v, o in zip(b, (left, top, left, top))), label) for b, label in boxes]
+    _save_annotated(_hang_labels(strip, marks, font_size=26), "nav_zoom_toolbar")
+    s.close()
+
+    s = Shoot()
+    ds = s.open(CAMPUS)
+    s.tm.set_main_view_layout((1, 2))
+    s.pump()
+    for pos in ((0, 0), (0, 1)):
+        s.main_pane().show_dataset(ds, rasterview_pos=pos)
+    s.pump()
+    win = s.win
+    win.grab()
+    s.soft_pump()
+    s.frame_region(5, 10, 55, 90, pos=(0, 0))
+    s.frame_region(85, 70, 145, 145, pos=(0, 1))
+    # The test model's click bypasses the mouse press that makes a panel active.
+    s.tm.click_raster_coord_main_view_rv((0, 1), (115, 110))
+    s.main_pane()._set_active_rasterview(s.rv((0, 1)))
+    s.pump()
+    s.soft_pump()
+    img, ratio = _grab_image(win)
+    draw = ImageDraw.Draw(img)
+    x0, y0, x1, y1 = _box(s.rv((0, 1)), win, ratio)
+    _tag(draw, (x0 + int(30 * ratio), y1 - int(60 * ratio)), "Active panel", font)
+    x0, y0, x1, y1 = _box(_dock_of(win._context_pane), win, ratio)
+    _tag(draw, (x0 + int(20 * ratio), y1 - int(60 * ratio)), "Viewport boxes", font)
+    _save_annotated(img, "nav_split_active")
+    s.close()
+
+    s = Shoot()
+    ds = s.open(CAMPUS)
+    s.tm.set_main_view_layout((1, 2))
+    s.pump()
+    for pos in ((0, 0), (0, 1)):
+        s.main_pane().show_dataset(ds, rasterview_pos=pos)
+    s.pump()
+
+    def choose_cir_for_this_panel_only():
+        dlg = s.find_dialog("BandChooserDialog")
+        dlg._ui.rbtn_rgb.setChecked(True)
+        for cbox, band in zip(
+            (dlg._ui.cbox_red_band, dlg._ui.cbox_green_band, dlg._ui.cbox_blue_band), (3, 2, 1)
+        ):
+            cbox.setCurrentIndex(band)
+        dlg._ui.chk_apply_globally.setChecked(False)
+        dlg.accept()
+
+    # The panel's Band chooser runs the dialog with exec_(); fill it in and
+    # accept it from inside that modal loop.
+    QTimer.singleShot(0, choose_cir_for_this_panel_only)
+    s.main_pane()._on_band_chooser(rasterview_pos=(0, 1))
+    s.pump()
+    for pos in ((0, 0), (0, 1)):
+        print(f"    panel {pos}: bands {s.rv(pos).get_display_bands()}")
+    win = s.win
+    win.grab()
+    s.soft_pump()
+    for pos in ((0, 1), (0, 0)):
+        s.main_pane()._set_active_rasterview(s.rv(pos))
+        s.fit()
+    s.shot("nav_split_bands")
     s.close()
 
 
@@ -784,6 +1016,20 @@ def scatter():
         s.soft_pump(10)
     s.soft_pump(40)
     s.shot("t8_scatter_plot", dlg)
+
+    # Navigation Basics: the plot toolbar, named, with Pan and Zoom picked out.
+    dlg._canvas.draw()
+    s.soft_pump()
+    img, ratio = _grab_image(dlg)
+    tb = dlg._navi_toolbar
+    marks = [
+        (_box(tb.widgetForAction(act), dlg, ratio), act.text())
+        for act in tb.actions()
+        if act.text() and tb.widgetForAction(act) is not None
+    ]
+    marks.sort()
+    canvas = _hang_labels(img, marks, font_size=int(17 * ratio), above=True, highlight=("Pan", "Zoom"))
+    _save_annotated(canvas, "nav_scatter_toolbar")
 
     s.tm.create_polygon_in_interactive_scatter_plot([(0.02, 0.22), (0.14, 0.55), (0.22, 0.55), (0.10, 0.20)])
     s.soft_pump(40)
