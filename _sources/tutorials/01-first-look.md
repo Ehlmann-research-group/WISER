@@ -103,7 +103,7 @@ buttons by these names.
    :::{figure} ../_static/tutorials/t1_all_panes.png
    :width: 90%
    :align: center
-   :alt: All four WISER panes around the Caltech scene
+   :alt: The WISER panes around the Caltech scene: Context and Dataset Info on the left, the main window in the centre, Zoom and Spectrum Plot on the right
    :::
 
 3. Click a few pixels in the main window and watch what moves:

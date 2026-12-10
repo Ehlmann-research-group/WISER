@@ -49,8 +49,8 @@
     <link rel="icon" href="../_static/icon_128x128.png"/>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="1. Your First Scene" href="01-first-look.html" />
-    <link rel="prev" title="Installation" href="../installation.html" />
+    <link rel="next" title="Navigation Basics" href="navigation-basics.html" />
+    <link rel="prev" title="Install WISER" href="../installation.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
@@ -205,8 +205,9 @@
             </li>
         </ul>
         <ul class="current nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../installation.html">Install WISER</a></li>
 <li class="toctree-l1 current active has-children"><a class="current reference internal" href="#">Tutorials</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="navigation-basics.html">Navigation Basics</a></li>
 <li class="toctree-l2"><a class="reference internal" href="01-first-look.html">1. Your First Scene</a></li>
 <li class="toctree-l2"><a class="reference internal" href="02-spectra.html">2. Reading Spectra</a></li>
 <li class="toctree-l2"><a class="reference internal" href="03-regions-of-interest.html">3. Regions of Interest</a></li>
@@ -215,6 +216,7 @@
 <li class="toctree-l2"><a class="reference internal" href="06-pca-mnf.html">6. PCA and MNF</a></li>
 <li class="toctree-l2"><a class="reference internal" href="07-detection.html">7. Finding a Known Material</a></li>
 <li class="toctree-l2"><a class="reference internal" href="08-bench-and-close-range.html">8. Bench and Close-Range Data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="known-issues.html">Known Issues and Instructor Notes</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../user-content/user-manual.html">User Manual</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -496,11 +498,19 @@
                   
   <section class="tex2jax_ignore mathjax_ignore" id="tutorials">
 <h1>Tutorials<a class="headerlink" href="#tutorials" title="Link to this heading">#</a></h1>
-<p>There are eight short tutorials, a little over two hours end to end. They run
-on data that ships with the WISER source, so there is nothing to download. Work
+<p>There are eight short tutorials, a little over two hours end to end. Work
 through them in order and you will have used every major tool in the
 application on a real scene. If WISER is not installed yet, start with
-<a class="reference internal" href="../installation.html"><span class="doc">Installation</span></a>.</p>
+<a class="reference internal" href="../installation.html"><span class="doc">Install WISER</span></a>.</p>
+<p>The tutorials run on small datasets that ship with the WISER source, not with
+the installers. Download them once: on the
+<a class="reference external" href="https://github.com/Ehlmann-research-group/WISER">WISER GitHub page</a>, click
+<strong>Code ▸ Download ZIP</strong> and unzip it, or <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">clone</span></code> the repository. The
+datasets are in <code class="docutils literal notranslate"><span class="pre">src/test_utils/test_datasets/</span></code>.</p>
+<p>New to WISER? Read <a class="reference internal" href="navigation-basics.html"><span class="doc">Navigation Basics</span></a> first: which
+pane is which, how to pan and zoom, and what the boxes drawn over the images
+mean. Using WISER in a class? See <a class="reference internal" href="known-issues.html"><span class="doc">Known Issues and Instructor Notes</span></a> for the problems you may still meet in this release and how to
+get around them.</p>
 <div class="note admonition">
 <p class="admonition-title">What you are working with</p>
 <p>A GIS layer stores one value per pixel, or three if it is a color image. The
@@ -599,6 +609,8 @@ the steps described, not mocked up.</p>
 <section id="where-to-go-from-here">
 <h2>Where to go from here<a class="headerlink" href="#where-to-go-from-here" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><a class="reference internal" href="known-issues.html"><span class="doc">Known Issues and Instructor Notes</span></a>: what can still go
+wrong in this release, recommended data sizes, and where to report problems</p></li>
 <li><p><a class="reference internal" href="../user-content/user-manual.html"><span class="doc">User Manual</span></a>: the reference for every
 tool, dialog and option</p></li>
 <li><p><a class="reference internal" href="../user-content/data-analysis-tools/data-analysis-tools.html"><span class="doc">Data Analysis Tools</span></a>:
@@ -630,15 +642,15 @@ a plugin</p></li>
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">Installation</p>
+        <p class="prev-next-title">Install WISER</p>
       </div>
     </a>
     <a class="right-next"
-       href="01-first-look.html"
+       href="navigation-basics.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">1. Your First Scene</p>
+        <p class="prev-next-title">Navigation Basics</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

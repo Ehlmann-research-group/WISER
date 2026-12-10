@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Installation &#8212; WISER Documentation</title>
+    <title>Install WISER &#8212; WISER Documentation</title>
   
   
   
@@ -205,8 +205,9 @@
             </li>
         </ul>
         <ul class="current nav bd-sidenav">
-<li class="toctree-l1 current active"><a class="current reference internal" href="#">Installation</a></li>
+<li class="toctree-l1 current active"><a class="current reference internal" href="#">Install WISER</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="tutorials/index.html">Tutorials</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/navigation-basics.html">Navigation Basics</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/01-first-look.html">1. Your First Scene</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/02-spectra.html">2. Reading Spectra</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/03-regions-of-interest.html">3. Regions of Interest</a></li>
@@ -215,6 +216,7 @@
 <li class="toctree-l2"><a class="reference internal" href="tutorials/06-pca-mnf.html">6. PCA and MNF</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/07-detection.html">7. Finding a Known Material</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/08-bench-and-close-range.html">8. Bench and Close-Range Data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/known-issues.html">Known Issues and Instructor Notes</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="user-content/user-manual.html">User Manual</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -471,7 +473,7 @@
               
 
 <div id="jb-print-docs-body" class="onlyprint">
-    <h1>Installation</h1>
+    <h1>Install WISER</h1>
     <!-- Table of contents -->
     <div id="print-main-content">
         <div id="jb-print-toc">
@@ -481,12 +483,22 @@
             </div>
             <nav aria-label="Page">
                 <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#download-wiser">Download WISER</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#supported-platforms">Supported platforms</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hardware">Hardware</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#before-you-start">Before you start</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#step-1-choose-the-file-for-your-computer">Step 1: Choose the file for your computer</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#which-mac-do-i-have">Which Mac do I have?</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#which-file-to-download">Which file to download</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#step-2-install-and-open-wiser">Step 2: Install and open WISER</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#macos">macOS</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#windows">Windows</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#linux">Linux</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#step-3-check-the-version">Step 3: Check the version</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#troubleshooting">Troubleshooting</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#running-from-source">Running from source</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#getting-release-announcements">Getting release announcements</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#trouble">Trouble</a></li>
 </ul>
             </nav>
         </div>
@@ -498,22 +510,16 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section id="installation">
-<h1>Installation<a class="headerlink" href="#installation" title="Link to this heading">#</a></h1>
-<section id="download-wiser">
-<h2>Download WISER<a class="headerlink" href="#download-wiser" title="Link to this heading">#</a></h2>
-<p>Pre-built installers for macOS, Windows and Linux are at
-<a class="reference external" href="https://lasp.colorado.edu/ehlmann-lab/wiser/">lasp.colorado.edu/ehlmann-lab/wiser/</a>
-and on <a class="reference external" href="https://github.com/Ehlmann-research-group/WISER/releases">GitHub Releases</a>.</p>
-<p>Download the installer for your platform and follow the on-screen instructions.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>The download location will change in a future release as WISER transitions
-to CU Boulder. Links on this page will be updated when that happens.</p>
-</div>
-</section>
-<section id="supported-platforms">
-<h2>Supported platforms<a class="headerlink" href="#supported-platforms" title="Link to this heading">#</a></h2>
+  <section id="install-wiser">
+<h1>Install WISER<a class="headerlink" href="#install-wiser" title="Link to this heading">#</a></h1>
+<p>Installing WISER takes three steps: pick the right file for your computer,
+install it, and check that the version is the one you expected. Download from
+the release marked <strong>Latest</strong> on the
+<a class="reference external" href="https://github.com/Ehlmann-research-group/WISER/releases">WISER Releases page</a>.
+The installers are also listed at
+<a class="reference external" href="https://lasp.colorado.edu/ehlmann-lab/wiser/">lasp.colorado.edu/ehlmann-lab/wiser/</a>.</p>
+<section id="before-you-start">
+<h2>Before you start<a class="headerlink" href="#before-you-start" title="Link to this heading">#</a></h2>
 <div class="pst-scrollable-table-container"><table class="table">
 <colgroup>
 <col style="width: 25.0%" />
@@ -521,25 +527,22 @@ to CU Boulder. Links on this page will be updated when that happens.</p>
 </colgroup>
 <thead>
 <tr class="row-odd"><th class="head"><p>Platform</p></th>
-<th class="head"><p>Versions</p></th>
+<th class="head"><p>Supported versions</p></th>
 </tr>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><strong>macOS</strong></p></td>
-<td><p>macOS 15 or newer, Apple Silicon (arm64) and Intel (x86_64)</p></td>
+<td><p>macOS 14 (Sonoma) or newer, on Apple Silicon or Intel</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>Windows</strong></p></td>
 <td><p>Windows 10 or 11, 64-bit</p></td>
 </tr>
 <tr class="row-even"><td><p><strong>Linux</strong></p></td>
-<td><p>Ubuntu 20.04+, Debian 11+, Fedora 39+ — amd64 and aarch64</p></td>
+<td><p>Ubuntu 20.04+, Debian 12+ or Fedora 39+, on x86_64 (amd64) or aarch64</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-</section>
-<section id="hardware">
-<h2>Hardware<a class="headerlink" href="#hardware" title="Link to this heading">#</a></h2>
 <div class="pst-scrollable-table-container"><table class="table">
 <colgroup>
 <col style="width: 25.0%" />
@@ -551,27 +554,215 @@ to CU Boulder. Links on this page will be updated when that happens.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><strong>CPU</strong></p></td>
-<td><p>x86_64 (Intel/AMD) or arm64 (Apple Silicon / aarch64)</p></td>
-</tr>
-<tr class="row-odd"><td><p><strong>Memory</strong></p></td>
+<tr class="row-even"><td><p><strong>Memory</strong></p></td>
 <td><p>8 GB minimum; <strong>16–32 GB recommended.</strong> Band math and several analysis
 tools load their operands into memory, so a full flight line needs the
 larger figure</p></td>
 </tr>
-<tr class="row-even"><td><p><strong>Storage</strong></p></td>
+<tr class="row-odd"><td><p><strong>Storage</strong></p></td>
 <td><p>~1 GB for the installation; an SSD is strongly recommended, since WISER
 caches raster data to disk</p></td>
 </tr>
-<tr class="row-odd"><td><p><strong>GPU</strong></p></td>
+<tr class="row-even"><td><p><strong>GPU</strong></p></td>
 <td><p>Not required</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 </section>
+<section id="step-1-choose-the-file-for-your-computer">
+<h2>Step 1: Choose the file for your computer<a class="headerlink" href="#step-1-choose-the-file-for-your-computer" title="Link to this heading">#</a></h2>
+<section id="which-mac-do-i-have">
+<h3>Which Mac do I have?<a class="headerlink" href="#which-mac-do-i-have" title="Link to this heading">#</a></h3>
+<p>Macs come with two kinds of processor, and each needs its own WISER file.</p>
+<ol class="arabic simple">
+<li><p>Click the Apple menu in the top-left corner of the screen and choose
+<strong>About This Mac</strong>.</p></li>
+<li><p>Read the first line of the window that opens:</p>
+<ul class="simple">
+<li><p><strong>Chip: Apple M1</strong> (or M2, M3, M4 …) — you have an <strong>Apple Silicon</strong>
+Mac. Download the file ending in <code class="docutils literal notranslate"><span class="pre">macos-arm64.dmg</span></code>.</p></li>
+<li><p><strong>Processor:</strong> followed by a name containing <strong>Intel</strong> — you have an
+<strong>Intel</strong> Mac. Download the file ending in <code class="docutils literal notranslate"><span class="pre">macos-x64.dmg</span></code>.</p></li>
+</ul>
+</li>
+</ol>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Screenshot to add: the About This Mac window on an Apple Silicon Mac
+and on an Intel Mac, with the Chip / Processor line highlighted.</p>
+</div>
+</section>
+<section id="which-file-to-download">
+<h3>Which file to download<a class="headerlink" href="#which-file-to-download" title="Link to this heading">#</a></h3>
+<p>Open the <a class="reference external" href="https://github.com/Ehlmann-research-group/WISER/releases">Releases page</a>,
+find the release marked <strong>Latest</strong>, and scroll to its <strong>Assets</strong> list. Each file
+name states the platform and processor it is for, with <code class="docutils literal notranslate"><span class="pre">&lt;version&gt;</span></code> replaced by
+the release number (for example <code class="docutils literal notranslate"><span class="pre">3.1.0</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 35.0%" />
+<col style="width: 65.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Your computer</p></th>
+<th class="head"><p>File to download</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Mac with Apple Silicon (M1, M2, …)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">WISER-&lt;version&gt;-macos-arm64.dmg</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Mac with an Intel processor</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">WISER-&lt;version&gt;-macos-x64.dmg</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Windows 10 or 11</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">WISER-&lt;version&gt;-windows-x64-setup.exe</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Linux, x86_64 / amd64</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">WISER-&lt;version&gt;-linux-&lt;distro&gt;-x64.tar.gz</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Linux, aarch64 / arm64</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">WISER-&lt;version&gt;-linux-&lt;distro&gt;-arm64.tar.gz</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>For Linux, <code class="docutils literal notranslate"><span class="pre">&lt;distro&gt;</span></code> is <code class="docutils literal notranslate"><span class="pre">ubuntu2004</span></code>, <code class="docutils literal notranslate"><span class="pre">debian12</span></code> or <code class="docutils literal notranslate"><span class="pre">fedora39</span></code>; pick
+the one that matches your distribution. Run <code class="docutils literal notranslate"><span class="pre">uname</span> <span class="pre">-m</span></code> in a terminal to see
+your processor: <code class="docutils literal notranslate"><span class="pre">x86_64</span></code> means <code class="docutils literal notranslate"><span class="pre">x64</span></code>, <code class="docutils literal notranslate"><span class="pre">aarch64</span></code> means <code class="docutils literal notranslate"><span class="pre">arm64</span></code>.</p>
+<p>Do not download <strong>Source code (zip)</strong> or <strong>Source code (tar.gz)</strong>; those are
+the source tree, not an installer.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Screenshot to add: the Assets list of the class release, with the
+macOS arm64, macOS x64 and Windows files marked and numbered to match the
+table above.</p>
+</div>
+</section>
+</section>
+<section id="step-2-install-and-open-wiser">
+<h2>Step 2: Install and open WISER<a class="headerlink" href="#step-2-install-and-open-wiser" title="Link to this heading">#</a></h2>
+<section id="macos">
+<h3>macOS<a class="headerlink" href="#macos" title="Link to this heading">#</a></h3>
+<ol class="arabic simple">
+<li><p>Double-click the downloaded <code class="docutils literal notranslate"><span class="pre">.dmg</span></code> file. A Finder window opens showing the
+WISER application.</p></li>
+<li><p>Drag <strong>WISER</strong> into your <strong>Applications</strong> folder (for example onto
+<strong>Applications</strong> in the Finder sidebar). Run WISER from Applications, not
+from the disk image window.</p></li>
+<li><p>Eject the disk image (click the eject button next to it in the Finder
+sidebar). You can then delete the <code class="docutils literal notranslate"><span class="pre">.dmg</span></code>.</p></li>
+<li><p>Open <strong>WISER</strong> from your Applications folder, Launchpad or Spotlight.</p></li>
+</ol>
+<p>WISER for macOS is signed and notarized by Apple. The first time you open it,
+macOS warns that WISER was downloaded from the Internet and asks whether you
+want to open it. Click <strong>Open</strong>. macOS asks this only once.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Screenshot to add: the macOS first-launch prompt for WISER
+(“downloaded from the Internet”), with the Open button marked.</p>
+</div>
+<p>If macOS instead says it <strong>cannot verify the developer</strong> of WISER, or that
+WISER <strong>is damaged</strong>, do not work around the warning. A correctly downloaded
+release does not produce it. See <a class="reference internal" href="#install-troubleshooting"><span class="std std-ref">Troubleshooting</span></a>.</p>
+</section>
+<section id="windows">
+<h3>Windows<a class="headerlink" href="#windows" title="Link to this heading">#</a></h3>
+<ol class="arabic simple">
+<li><p>Double-click <code class="docutils literal notranslate"><span class="pre">WISER-&lt;version&gt;-windows-x64-setup.exe</span></code>.</p></li>
+<li><p>If a blue <strong>Windows protected your PC</strong> window appears, click <strong>More info</strong>,
+check that the file name is the WISER installer you downloaded, and click
+<strong>Run anyway</strong>. If this window does not appear, carry on.</p></li>
+<li><p>Accept the license agreement and choose where to install. The default
+installs WISER for your user account only and needs no administrator
+rights. Choosing a folder under <strong>Program Files</strong> asks for administrator
+permission.</p></li>
+<li><p>When the installer finishes, open WISER from the Start menu: it is listed
+as <strong>WISER-&lt;version&gt;</strong>.</p></li>
+</ol>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Screenshot to add: the Windows SmartScreen window before and after
+clicking More info, with More info and Run anyway marked.</p>
+</div>
+</section>
+<section id="linux">
+<h3>Linux<a class="headerlink" href="#linux" title="Link to this heading">#</a></h3>
+<p>The Linux download is a <code class="docutils literal notranslate"><span class="pre">.tar.gz</span></code> archive containing a WISER AppImage, an
+installer script, <code class="docutils literal notranslate"><span class="pre">RUN.txt</span></code> with these instructions, and <code class="docutils literal notranslate"><span class="pre">SHA256SUMS</span></code>.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>wiser<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>tar<span class="w"> </span>-xzf<span class="w"> </span>WISER-&lt;version&gt;-linux-&lt;distro&gt;-x64.tar.gz<span class="w"> </span>-C<span class="w"> </span>wiser
+<span class="nb">cd</span><span class="w"> </span>wiser
+
+<span class="c1"># Install a desktop launcher for your user (no sudo needed)</span>
+bash<span class="w"> </span>install_wiser_appimage.sh<span class="w"> </span>WISER-x86_64.AppImage
+
+<span class="c1"># Or run it in place without installing</span>
+chmod<span class="w"> </span>+x<span class="w"> </span>WISER-x86_64.AppImage
+./WISER-x86_64.AppImage
+</pre></div>
+</div>
+<p>On arm64 the AppImage is named <code class="docutils literal notranslate"><span class="pre">WISER-aarch64.AppImage</span></code>.</p>
+</section>
+</section>
+<section id="step-3-check-the-version">
+<h2>Step 3: Check the version<a class="headerlink" href="#step-3-check-the-version" title="Link to this heading">#</a></h2>
+<p>Open the About dialog and check that the version is the release you
+downloaded:</p>
+<ul class="simple">
+<li><p><strong>macOS:</strong> <strong>WISER</strong> menu &gt; <strong>About WISER</strong></p></li>
+<li><p><strong>Windows and Linux:</strong> <strong>Help</strong> &gt; <strong>About WISER</strong></p></li>
+</ul>
+<p>The dialog shows <code class="docutils literal notranslate"><span class="pre">Version:</span></code> followed by the release number. Linux builds
+before 3.1.0 have no About entry on the Help menu; for those, the version is in
+the name of the file you downloaded.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Screenshot to add: the About WISER dialog showing the class release
+version.</p>
+</div>
+<p>You are ready to start the <a class="reference internal" href="tutorials/index.html"><span class="doc">Tutorials</span></a>. Their data comes
+from the WISER source repository, not the installer; the tutorials page says
+how to get it.</p>
+</section>
+<section id="troubleshooting">
+<span id="install-troubleshooting"></span><h2>Troubleshooting<a class="headerlink" href="#troubleshooting" title="Link to this heading">#</a></h2>
+<dl class="simple">
+<dt><strong>I downloaded the wrong Mac file.</strong></dt><dd><p>The <code class="docutils literal notranslate"><span class="pre">macos-arm64</span></code> file does not run on an Intel Mac; macOS reports that
+the application is not supported on this Mac. The <code class="docutils literal notranslate"><span class="pre">macos-x64</span></code> file does
+run on an Apple Silicon Mac through Rosetta 2 (macOS may first offer to
+install Rosetta), but more slowly. In either case, delete WISER from
+Applications, check your Mac with <strong>About This Mac</strong> (Step 1), and install
+the matching file.</p>
+</dd>
+<dt><strong>macOS says it cannot verify the developer, or that WISER is damaged.</strong></dt><dd><p>The release builds are notarized, so this means the copy you have is not
+the file from the Releases page or was altered on the way. Do not bypass
+the warning. Delete WISER from Applications and the <code class="docutils literal notranslate"><span class="pre">.dmg</span></code> from your
+Downloads folder, download the file again from the
+<a class="reference external" href="https://github.com/Ehlmann-research-group/WISER/releases">Releases page</a>,
+and install it again. If the warning persists, report it (see below) with
+the exact wording of the message.</p>
+</dd>
+<dt><strong>macOS says WISER needs a newer version of macOS.</strong></dt><dd><p>WISER needs macOS 14 (Sonoma) or newer. Update macOS from <strong>System
+Settings</strong> &gt; <strong>General</strong> &gt; <strong>Software Update</strong>.</p>
+</dd>
+<dt><strong>Windows will not run the installer.</strong></dt><dd><p>If the <strong>Windows protected your PC</strong> window has no <strong>Run anyway</strong> button
+after you click <strong>More info</strong>, your computer’s administrator has blocked
+unrecognized apps; ask them, or your instructor, for help.</p>
+</dd>
+<dt><strong>Something else went wrong.</strong></dt><dd><p>Report it through the <a class="reference external" href="https://forms.gle/eqkdnv9b2ogEUbPp6">WISER feedback form</a>
+(no GitHub account needed) or a
+<a class="reference external" href="https://github.com/Ehlmann-research-group/WISER/issues/new/choose">GitHub Issue</a>.
+Include your operating system and version, your Mac’s chip if you use a Mac,
+the exact file name you downloaded, and the text of any error message. See
+<a class="reference internal" href="contributing.html"><span class="doc">Contributing</span></a> for more on reporting problems.</p>
+</dd>
+</dl>
+</section>
 <section id="running-from-source">
 <h2>Running from source<a class="headerlink" href="#running-from-source" title="Link to this heading">#</a></h2>
+<p>Running from source is for developers, or for trying changes before they are
+released.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/Ehlmann-research-group/WISER.git
 <span class="nb">cd</span><span class="w"> </span>WISER/etc
 make<span class="w"> </span>install-dev-env<span class="w">          </span><span class="c1"># macOS/Linux</span>
@@ -584,20 +775,11 @@ python<span class="w"> </span>-m<span class="w"> </span>wiser
 </div>
 <p>Full instructions, including Windows and the lockfile workflow, are in
 <a class="reference internal" href="developer-content/environment-setup.html"><span class="doc">Environment Setup</span></a>.</p>
-<p>Running from source is also how you get the data the
-<a class="reference internal" href="tutorials/index.html"><span class="doc">tutorials</span></a> use — the fixtures live in
-<code class="docutils literal notranslate"><span class="pre">src/test_utils/</span></code> and are not included in the installers.</p>
 </section>
 <section id="getting-release-announcements">
 <h2>Getting release announcements<a class="headerlink" href="#getting-release-announcements" title="Link to this heading">#</a></h2>
 <p>Send an email to <code class="docutils literal notranslate"><span class="pre">sympa&#64;lists.lasp.colorado.edu</span></code> with the subject line
 <strong>subscribe wiser-announcements</strong> and an empty body.</p>
-</section>
-<section id="trouble">
-<h2>Trouble<a class="headerlink" href="#trouble" title="Link to this heading">#</a></h2>
-<p>If WISER will not build or start, please
-<a class="reference external" href="https://github.com/Ehlmann-research-group/WISER/issues/new/choose">open a GitHub Issue</a>
-with your platform, WISER version and the error text.</p>
 </section>
 </section>
 
@@ -648,12 +830,22 @@ with your platform, WISER version and the error text.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#download-wiser">Download WISER</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#supported-platforms">Supported platforms</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hardware">Hardware</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#before-you-start">Before you start</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#step-1-choose-the-file-for-your-computer">Step 1: Choose the file for your computer</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#which-mac-do-i-have">Which Mac do I have?</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#which-file-to-download">Which file to download</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#step-2-install-and-open-wiser">Step 2: Install and open WISER</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#macos">macOS</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#windows">Windows</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#linux">Linux</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#step-3-check-the-version">Step 3: Check the version</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#troubleshooting">Troubleshooting</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#running-from-source">Running from source</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#getting-release-announcements">Getting release announcements</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#trouble">Trouble</a></li>
 </ul>
   </nav></div>
 

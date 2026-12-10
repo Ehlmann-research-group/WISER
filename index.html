@@ -49,7 +49,7 @@
     <link rel="icon" href="_static/icon_128x128.png"/>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Installation" href="installation.html" />
+    <link rel="next" title="Install WISER" href="installation.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
@@ -206,8 +206,9 @@
             </li>
         </ul>
         <ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Install WISER</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="tutorials/index.html">Tutorials</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/navigation-basics.html">Navigation Basics</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/01-first-look.html">1. Your First Scene</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/02-spectra.html">2. Reading Spectra</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/03-regions-of-interest.html">3. Regions of Interest</a></li>
@@ -216,6 +217,7 @@
 <li class="toctree-l2"><a class="reference internal" href="tutorials/06-pca-mnf.html">6. PCA and MNF</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/07-detection.html">7. Finding a Known Material</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/08-bench-and-close-range.html">8. Bench and Close-Range Data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/known-issues.html">Known Issues and Instructor Notes</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="user-content/user-manual.html">User Manual</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -516,7 +518,7 @@ and CU Boulder. Questions: wiser_AT_lists.lasp.colorado.edu.</p>
 </colgroup>
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="installation.html"><span class="doc">Install WISER</span></a></p></td>
-<td><p>Download an installer, or run from source</p></td>
+<td><p>Which file to download for your computer, first launch, and troubleshooting</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="tutorials/index.html"><span class="doc">Tutorials and Example Workflows</span></a></p></td>
 <td><p>Eight short walkthroughs on data that ships with WISER</p></td>
@@ -579,22 +581,10 @@ self-contained</p></li>
 </ul>
 <section id="system-requirements">
 <h3>System Requirements<a class="headerlink" href="#system-requirements" title="Link to this heading">#</a></h3>
-<p>The minimum and recommended specifications for running WISER are:</p>
-<p><strong>Operating system</strong></p>
-<ul class="simple">
-<li><p><strong>Windows:</strong> Windows 10 or 11 (64-bit)</p></li>
-<li><p><strong>macOS:</strong> macOS 15 or newer (Intel and Apple Silicon)</p></li>
-<li><p><strong>Linux:</strong> Ubuntu 20.04+, Debian 12+, or Fedora 39+ (amd64 and aarch64)</p></li>
-</ul>
-<p><strong>Hardware</strong></p>
-<ul class="simple">
-<li><p><strong>CPU architecture:</strong> x86_64 (Intel/AMD) or arm64 (Apple Silicon / aarch64)</p></li>
-<li><p><strong>Memory:</strong> 8 GB minimum; 16–32 GB recommended for large datasets</p></li>
-<li><p><strong>Storage:</strong> ~1 GB for installation; SSD strongly recommended</p></li>
-<li><p><strong>GPU:</strong> Not required</p></li>
-</ul>
-<p>If you encounter issues building or running WISER, please
-<a class="reference external" href="https://github.com/Ehlmann-research-group/WISER/issues">open a GitHub Issue</a>.</p>
+<p>WISER runs on macOS 14 or newer, Windows 10 or 11, and recent Ubuntu, Debian
+and Fedora releases, with 8 GB of memory or more. See
+<a class="reference internal" href="installation.html"><span class="doc">Install WISER</span></a> for the full requirements, which file to
+download, and troubleshooting.</p>
 </section>
 </section>
 <hr class="docutils" />
@@ -650,9 +640,9 @@ multi-file datasets, sub-datasets and troubleshooting.</p>
 <hr class="docutils" />
 <section id="data-to-try">
 <h2>Data to try<a class="headerlink" href="#data-to-try" title="Link to this heading">#</a></h2>
-<p>The <a class="reference internal" href="tutorials/index.html"><span class="doc">Tutorials</span></a> run on fixtures in the
-WISER source tree, so there is nothing to download. For full scenes, try
-these public datasets:</p>
+<p>The <a class="reference internal" href="tutorials/index.html"><span class="doc">Tutorials</span></a> run on small datasets in the
+WISER source tree; the tutorials index says how to download them. For full
+scenes, try these public datasets:</p>
 <ul class="simple">
 <li><p><a class="reference external" href="https://avng.jpl.nasa.gov/pub/DThompson/istutor/ang20171108t184227_corr_v2p13_subset_bil">AVIRIS-NG Caltech subset</a>
 (plus its <a class="reference external" href="https://avng.jpl.nasa.gov/pub/DThompson/istutor/ang20171108t184227_corr_v2p13_subset_bil.hdr">header</a>)
@@ -714,7 +704,7 @@ for the full text.</p>
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Installation</p>
+        <p class="prev-next-title">Install WISER</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

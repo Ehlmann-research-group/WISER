@@ -16,7 +16,7 @@ and CU Boulder. Questions: wiser_AT_lists.lasp.colorado.edu.
    :widths: 30 70
 
    * - :doc:`Install WISER <installation>`
-     - Download an installer, or run from source
+     - Which file to download for your computer, first launch, and troubleshooting
    * - :doc:`Tutorials and Example Workflows <tutorials/index>`
      - Eight short walkthroughs on data that ships with WISER
    * - :doc:`User Manual <user-content/user-manual>`
@@ -75,23 +75,10 @@ What WISER does
 System Requirements
 ^^^^^^^^^^^^^^^^^^^
 
-The minimum and recommended specifications for running WISER are:
-
-**Operating system**
-
-- **Windows:** Windows 10 or 11 (64-bit)
-- **macOS:** macOS 15 or newer (Intel and Apple Silicon)
-- **Linux:** Ubuntu 20.04+, Debian 12+, or Fedora 39+ (amd64 and aarch64)
-
-**Hardware**
-
-- **CPU architecture:** x86_64 (Intel/AMD) or arm64 (Apple Silicon / aarch64)
-- **Memory:** 8 GB minimum; 16--32 GB recommended for large datasets
-- **Storage:** ~1 GB for installation; SSD strongly recommended
-- **GPU:** Not required
-
-If you encounter issues building or running WISER, please
-`open a GitHub Issue <https://github.com/Ehlmann-research-group/WISER/issues>`_.
+WISER runs on macOS 14 or newer, Windows 10 or 11, and recent Ubuntu, Debian
+and Fedora releases, with 8 GB of memory or more. See
+:doc:`Install WISER <installation>` for the full requirements, which file to
+download, and troubleshooting.
 
 ----
 
@@ -133,9 +120,9 @@ multi-file datasets, sub-datasets and troubleshooting.
 Data to try
 -----------
 
-The :doc:`Tutorials <tutorials/index>` run on fixtures in the
-WISER source tree, so there is nothing to download. For full scenes, try
-these public datasets:
+The :doc:`Tutorials <tutorials/index>` run on small datasets in the
+WISER source tree; the tutorials index says how to download them. For full
+scenes, try these public datasets:
 
 - `AVIRIS-NG Caltech subset <https://avng.jpl.nasa.gov/pub/DThompson/istutor/ang20171108t184227_corr_v2p13_subset_bil>`_
   (plus its `header <https://avng.jpl.nasa.gov/pub/DThompson/istutor/ang20171108t184227_corr_v2p13_subset_bil.hdr>`__)
