@@ -423,8 +423,17 @@ def first_look():
     s.fit()
     s.shot("t1_loaded")
 
+    # A reader reaches Step 2 at 100%: opening a file does not zoom it to fit.
+    # The Zoom pane takes four times the main window's zoom when it is first
+    # shown inside a visible window, and pump() ends in QApplication.quit(),
+    # which hides the main window, so show it again before the pane toggles.
+    s.main_pane()._act_zoom_to_actual.trigger()
+    s.pump()
+    s.win.show()
+    s.soft_pump()
     s.show_all_panes()
     s.fit()
+    s.win.show()
     s.shot("t1_all_panes")
 
     rv = s.rv()
@@ -669,10 +678,19 @@ def navigation():
 
     s = Shoot()
     s.open(CAMPUS)
+    s.fit()
+    # pump() ends in QApplication.quit(), which hides the main window. The Zoom
+    # pane takes its initial zoom (four times the main window's) only when it
+    # is first shown inside a visible window, and the main window outlines the
+    # Zoom pane's view only while the pane is visible, so show the window again
+    # before the pane toggles and before the grab.
+    s.win.show()
+    s.soft_pump()
     s.show_all_panes()
     s.fit()
     s.tm.click_raster_coord_main_view_rv((0, 0), (60, 60))
     s.pump()
+    s.win.show()
     s.soft_pump()
 
     win = s.win

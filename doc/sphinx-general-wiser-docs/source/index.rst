@@ -120,9 +120,9 @@ multi-file datasets, sub-datasets and troubleshooting.
 Data to try
 -----------
 
-The :doc:`Tutorials <tutorials/index>` run on fixtures in the
-WISER source tree, so there is nothing to download. For full scenes, try
-these public datasets:
+The :doc:`Tutorials <tutorials/index>` run on small datasets in the
+WISER source tree; the tutorials index says how to download them. For full
+scenes, try these public datasets:
 
 - `AVIRIS-NG Caltech subset <https://avng.jpl.nasa.gov/pub/DThompson/istutor/ang20171108t184227_corr_v2p13_subset_bil>`_
   (plus its `header <https://avng.jpl.nasa.gov/pub/DThompson/istutor/ang20171108t184227_corr_v2p13_subset_bil.hdr>`__)

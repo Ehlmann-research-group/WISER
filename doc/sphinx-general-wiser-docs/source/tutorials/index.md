@@ -1,10 +1,15 @@
 # Tutorials
 
-There are eight short tutorials, a little over two hours end to end. They run
-on data that ships with the WISER source, so there is nothing to download. Work
+There are eight short tutorials, a little over two hours end to end. Work
 through them in order and you will have used every major tool in the
 application on a real scene. If WISER is not installed yet, start with
-{doc}`Installation <../installation>`.
+{doc}`Install WISER <../installation>`.
+
+The tutorials run on small datasets that ship with the WISER source, not with
+the installers. Download them once: on the
+[WISER GitHub page](https://github.com/Ehlmann-research-group/WISER), click
+**Code ▸ Download ZIP** and unzip it, or `git clone` the repository. The
+datasets are in `src/test_utils/test_datasets/`.
 
 New to WISER? Read {doc}`Navigation Basics <navigation-basics>` first: which
 pane is which, how to pan and zoom, and what the boxes drawn over the images

@@ -28,8 +28,10 @@ job.
 
 Show or hide a pane with its button on the main toolbar (**Show/hide the zoom
 pane**, **Show/hide the spectrum pane** and so on), or from the **View** menu.
-Every pane can be dragged by its title bar to another side of the window, or
-out of the window entirely.
+The main window stays in the centre. The other panes can be dragged by their
+title bars out of the window entirely, or to another side of it: the Context
+pane to any side, and the Zoom, Spectrum Plot and Dataset Info panes to the
+left or right.
 
 ---
 
@@ -75,7 +77,7 @@ deliver as Ctrl+scroll.
 | Pane | Zoom controls |
 |---|---|
 | **Main window** | All of the above. Each panel of a split main window has its own zoom (see [Split main window](#split-main-window)) |
-| **Zoom** | **Zoom in**, **Zoom out**, the percentage box, Ctrl/Cmd+scroll and the zoom keys, in whole steps from 100% to 1600%. The first time it shows an image it starts at four times the main window's zoom |
+| **Zoom** | **Zoom in**, **Zoom out**, the percentage box, Ctrl/Cmd+scroll and the zoom keys, in whole steps from 100% to 1600%. The first time it shows an image it starts at four times the main window's zoom, rounded up to a whole step and capped at 1600% |
 | **Context** | None. It always fits the image to the pane. Its **Fit image to window** button switches between fitting the whole image and fitting just one side, which leaves the other side scrollable. Ctrl/Cmd+scroll over it changes its size for the moment, but resizing the pane puts it back |
 | **Spectrum Plot** | No mouse zoom. To zoom in on part of a spectrum, right-click the plot, choose **Configure plot...**, tick **Manually specify X axis range** (or the Y axis one) and enter the range |
 
@@ -165,7 +167,8 @@ pixel cursor on the same place in all of them.
 - Panels showing georeferenced images line up by location on the ground, so an
   image with 60 m pixels and one with 5 m pixels show the same patch of ground
   side by side, even though they are at different zoom percentages.
-- Images that are not georeferenced can only be linked if they have the same
+- Georeferenced images can only be linked if they overlap on the ground.
+  Images that are not georeferenced can only be linked if they have the same
   width and height. Otherwise WISER says **Cannot Link Views** and leaves the
   button off.
 - With linked views, the Zoom pane keeps its image and follows the clicked

@@ -33,7 +33,9 @@ or **Help ▸ About WISER** on Windows and Linux.
 **Quitting WISER waits for running tasks to finish.**
 : If you quit while a task such as spectral feature fitting is running, the
   window stops responding until that task finishes (#918). Wait for running
-  tasks to finish before quitting.
+  tasks to finish before quitting. If WISER still does not close, force it to
+  quit: **Force Quit** from the Apple menu on macOS, or **End task** in Task
+  Manager on Windows. Unsaved work is lost.
 
 ### Opening data
 
@@ -127,9 +129,11 @@ hit most often:
 - **Apple Silicon or Intel.** The `macos-arm64` file does not run on an Intel
   Mac. The `macos-x64` file runs on Apple Silicon, but more slowly.
 - **Windows.** Windows 10 or 11, 64-bit. The 3.1.0 installer is code-signed,
-  so Windows should not show a SmartScreen warning. If Windows still blocks the
-  installer and offers no **Run anyway** button, the laptop's administrator has
-  blocked unrecognized apps.
+  but Windows may still show the blue **Windows protected your PC** window
+  until the certificate builds a reputation; students click **More info**, then
+  **Run anyway**, as {doc}`Install WISER <../installation>` describes. If there
+  is no **Run anyway** button, the laptop's administrator has blocked
+  unrecognized apps.
 
 ### What a saved project keeps
 
