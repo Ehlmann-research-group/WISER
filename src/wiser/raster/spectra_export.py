@@ -1,4 +1,5 @@
 import enum
+import io
 import os
 import re
 
@@ -509,6 +510,36 @@ def guess_text_header_row(lines: List[str], delim: Optional[str]) -> Optional[in
     return first - 1
 
 
+def read_spectra_text_lines(filename: str) -> List[str]:
+    """Read a text file of spectra as lines, with the same decoding on every
+    platform.
+
+    The bytes are decoded as UTF-8 (a leading byte-order mark is removed); if
+    they are not valid UTF-8, they are decoded as Windows-1252 (cp1252), the
+    usual code page of Windows programs such as ASD ViewSpecPro.  Line endings
+    (``"\\r\\n"``, ``"\\r"`` or ``"\\n"``) are normalized to ``"\\n"``.
+
+    Args:
+        filename: Path of the text file.
+
+    Returns:
+        The file's lines, each ending in ``"\\n"`` except possibly the last.
+
+    Raises:
+        UnicodeDecodeError: If the bytes are neither valid UTF-8 nor valid
+            cp1252 (cp1252 leaves bytes 0x81, 0x8D, 0x8F, 0x90 and 0x9D
+            undefined).
+        OSError: If the file cannot be read.
+    """
+    with open(filename, "rb") as f:
+        data = f.read()
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("cp1252")
+    return io.StringIO(text, newline=None).readlines()
+
+
 def import_spectra_textfile(
     filename: str,
     delim="\t",
@@ -518,10 +549,10 @@ def import_spectra_textfile(
     ignore_value=None,
 ) -> List[Spectrum]:
     """
-    Read a text file and import its spectra with ``import_spectra_text``.
+    Read a text file with ``read_spectra_text_lines`` and import its spectra
+    with ``import_spectra_text``.
     """
-    with open(filename) as f:
-        lines = f.readlines()
+    lines = read_spectra_text_lines(filename)
 
     return import_spectra_text(
         lines,

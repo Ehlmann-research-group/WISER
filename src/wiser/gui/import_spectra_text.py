@@ -44,8 +44,7 @@ class ImportSpectraTextDialog(QDialog):
         self._ui.setupUi(self)
 
         self._filepath = filepath
-        with open(filepath) as f:
-            self._spectra_text: List[str] = f.readlines()
+        self._spectra_text: List[str] = spectra_export.read_spectra_text_lines(filepath)
 
         self._spectra: Optional[List[Spectrum]] = None
 

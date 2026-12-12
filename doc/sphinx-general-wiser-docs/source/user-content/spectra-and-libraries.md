@@ -154,6 +154,12 @@ line directly above the first row of numbers holds the column names, or the
 first line of the file when the table starts there; the names become the
 spectrum names. Blank lines at the end of the file are ignored.
 
+WISER reads the file the same way on every computer: as UTF-8 (with or without a
+byte-order mark), or, if the file is not valid UTF-8, as Windows-1252, the
+encoding most Windows programs write. Windows (CRLF) and Unix (LF) line endings
+both work. Other encodings, such as the UTF-16 "Unicode Text" that Excel can
+save, are not read; save the file as UTF-8 or plain text instead.
+
 When the dialog opens, WISER detects the delimiter (**Tab**, **Comma**, or
 **Whitespace (runs of spaces or tabs)**) and whether a header row is present,
 and selects them under **Column delimiter:** and **File has header row**. Change
