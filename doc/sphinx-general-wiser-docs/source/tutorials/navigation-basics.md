@@ -115,8 +115,8 @@ Settings...** on Windows and Linux).
   quick check of striping or calibration along them. The arrow keys move it one
   row or column at a time (see
   [Stepping with the arrow keys](#stepping-with-the-arrow-keys)), and the faint
-  shading shows where a click would move it. The shading appears in the main
-  window and the Zoom pane only.
+  shading follows the row and column under the pointer, even as the image
+  scrolls. The shading appears in the main window and the Zoom pane only.
 
   :::{figure} ../_static/tutorials/nav_row_column.png
   :width: 100%

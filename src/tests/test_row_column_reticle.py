@@ -19,7 +19,9 @@ from PySide6.QtGui import QImage, QMouseEvent
 from test_utils.test_model import WiserTestModel
 from wiser.gui.app_config import ApplicationConfig
 from wiser.gui.app_config_dialog import AppConfigDialog
+from wiser.gui.geo_reference_pane import GeoReferencerPane
 from wiser.gui.rasterpane import ROW_COLUMN_FILL_ALPHA, ROW_COLUMN_HOVER_ALPHA
+from wiser.gui.similarity_transform_pane import SimilarityTransformPane
 from wiser.raster.selection import SinglePixelSelection
 
 ROWS, COLS = 30, 40
@@ -298,3 +300,53 @@ def test_hover_on_a_removed_panel_is_dropped(model):
     rv = model.get_main_view_rv((0, 0))
     _move_mouse(rv, (5, 5))
     assert _hover(model) == (rv, (5, 5))
+
+
+def test_hover_follows_the_image_scrolling_under_a_still_pointer(model, monkeypatch):
+    rv = _show_row_column(model, 16)
+    widget = rv._image_widget
+    hbar = rv._scroll_area.horizontalScrollBar()
+    hbar.setValue(0)
+    _move_mouse(rv, (20, 10))
+    pointer = widget.mapToGlobal(QPoint(20 * 16 + 8, 10 * 16 + 8))
+
+    class _Cursor:
+        @staticmethod
+        def pos():
+            return pointer
+
+    monkeypatch.setattr("wiser.gui.rasterpane.QCursor", _Cursor)
+    assert hbar.maximum() >= 3 * 16
+    hbar.setValue(3 * 16)
+
+    # The widget moved 3 raster pixels left under the pointer.
+    assert _hover(model) == (rv, (23, 10))
+
+
+def test_zoom_pane_hover_follows_the_mouse(model):
+    _show_row_column(model, 1)
+    model.click_zoom_pane_display_toggle()
+    model.click_raster_coord_main_view_rv((0, 0), PIXEL)
+    zoom_rv = model.zoom_pane.get_rasterview()
+    visible = zoom_rv.get_visible_region()
+    target = (visible.left() + 1, visible.top() + 1)
+
+    _move_mouse(zoom_rv, target)
+    assert model.zoom_pane._hover_pixel[0] is zoom_rv
+    assert model.zoom_pane._hover_pixel[1].toTuple() == target
+
+    _leave(zoom_rv)
+    assert model.zoom_pane._hover_pixel is None
+
+
+def test_georeferencer_panes_track_no_hover(model):
+    ds = model.load_dataset(_array())
+    model.app_state.set_config("raster.pixel_cursor_type", "ROW_COLUMN")
+    pane = SimilarityTransformPane(model.app_state, translation=True)
+    pane.show_dataset(ds)
+    rv = pane.get_rasterview()
+
+    _move_mouse(rv, (5, 5))
+
+    assert pane._hover_pixel is None
+    assert GeoReferencerPane._shows_hover_highlight is False

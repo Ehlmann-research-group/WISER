@@ -851,9 +851,18 @@ class RasterPane(QWidget):
             done = self._task_delegate.on_mouse_move(mouse_event)
             self._update_delegate(done)
 
+        self._update_hover_pixel(rasterview, mouse_event.position())
+
+    def _update_hover_pixel(self, rasterview: RasterView, position: QPointF) -> None:
+        """
+        Records the raster pixel at ``position`` in ``rasterview``'s image
+        widget as the pixel under the mouse, or clears it if the pane shows no
+        hover highlight, the ROW_COLUMN pixel reticle is not chosen, or the
+        position is outside the image.
+        """
         coord = None
         if self._shows_hover_highlight and self._pixel_reticle_type() == PixelReticleType.ROW_COLUMN:
-            coord = rasterview.image_coord_to_raster_coord(mouse_event.position())
+            coord = rasterview.image_coord_to_raster_coord(position)
             if not rasterview.is_raster_coord_in_bounds(coord):
                 coord = None
         self._set_hover_pixel(rasterview, coord)
@@ -1128,8 +1137,15 @@ class RasterPane(QWidget):
 
         If multiple raster-views are active, and scrolling is linked, this also
         propagates the scroll changes to the other raster-views.
+
+        A hover highlight on this raster-view moves to the pixel now under the
+        mouse pointer.
         """
         self._emit_viewport_change(self._get_rasterview_position(rasterview))
+
+        if self._hover_pixel is not None and self._hover_pixel[0] is rasterview:
+            widget = rasterview._image_widget
+            self._update_hover_pixel(rasterview, QPointF(widget.mapFromGlobal(QCursor.pos())))
 
     def _has_delegate_for_rasterview(self, rasterview: RasterView, user_input: bool = True) -> bool:
         """
