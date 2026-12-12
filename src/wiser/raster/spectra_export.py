@@ -2,7 +2,7 @@ import enum
 import os
 import re
 
-from typing import List, Optional, Union
+from typing import List, Optional, Tuple, Union
 
 import numpy as np
 from astropy import units as u
@@ -297,6 +297,218 @@ class ImportedSpectrumData:
         return np.array(self.spectrum_values)
 
 
+_DELIMITER_NAMES = {"\t": "tab", ",": "comma", " ": "space", None: "whitespace"}
+
+TEXT_DELIMITER_CANDIDATES = ("\t", ",", None)
+
+
+def _delimiter_name(delim: Optional[str]) -> str:
+    return _DELIMITER_NAMES.get(delim, repr(delim))
+
+
+def split_text_row(line: str, delim: Optional[str]) -> List[str]:
+    """Split one line of delimited text into its fields.
+
+    The line ending (``"\\n"`` or ``"\\r\\n"``) is removed first so it does not
+    become part of the final field.
+
+    Args:
+        line: A single raw line of input text.
+        delim: The field delimiter, or ``None`` to split on runs of whitespace
+            (spaces and tabs).  Splitting on whitespace runs never produces
+            blank fields.
+
+    Returns:
+        The line's fields, in order.
+    """
+    return line.rstrip("\r\n").split(delim)
+
+
+def _real_width(parts: List[str]) -> int:
+    """Count the columns in a row, ignoring trailing blank fields.
+
+    Tools such as Excel pad rows with empty trailing delimiters when saving
+    tab-delimited text (e.g. ``"a\\tb\\t\\t\\t"``).  Those trailing blank
+    fields are padding artifacts, not real columns, so they are excluded
+    from the count.  Blank fields that are followed by a non-blank field
+    are *not* trailing and are therefore still counted.
+
+    Args:
+        parts: The fields of a single row, as returned by ``split_text_row``.
+
+    Returns:
+        The number of leading fields up to and including the last
+        non-blank (non-whitespace-only) field.  Returns ``0`` if every
+        field is blank.
+    """
+    n = len(parts)
+    while n > 0 and parts[n - 1].strip() == "":
+        n -= 1
+    return n
+
+
+def _is_number(field: str) -> bool:
+    try:
+        float(field)
+    except ValueError:
+        return False
+    return True
+
+
+def _is_data_row(parts: List[str]) -> bool:
+    """A data row has at least one non-blank field, and every non-blank field
+    parses as a number (``nan`` included)."""
+    values = [p for p in parts if p.strip() != ""]
+    return len(values) > 0 and all(_is_number(p) for p in values)
+
+
+def find_text_table(
+    lines: List[str], delim: Optional[str], has_header: bool
+) -> Tuple[Optional[int], int, int]:
+    """Locate the table of spectral data within delimited text.
+
+    The data rows are the run of lines at the end of the input (after any
+    trailing blank lines) whose fields are all numbers or blank.  When
+    ``has_header`` is true, the header row is the line directly above the first
+    data row, or line 1 when the numeric run starts there (column names that
+    all parse as numbers).  Lines above the table (or above the header row) are a preamble,
+    such as the instrument metadata block that ASD ViewSpecPro writes when
+    "Print Header Information" is enabled, and are not parsed.
+
+    Args:
+        lines: The input text, one string per line.
+        delim: The field delimiter, or ``None`` for runs of whitespace.
+        has_header: Whether a header row of column names sits directly above
+            the first data row.
+
+    Returns:
+        ``(header_index, first_data_index, end_index)``, 0-based.  The data rows
+        are ``lines[first_data_index:end_index]``; ``header_index`` is ``None``
+        when ``has_header`` is false.
+
+    Raises:
+        ValueError: If the input has no non-blank lines; if the last non-blank
+            line is not a data row (no table at the end of the input, usually
+            the wrong delimiter); if a data row appears above the table,
+            separated from it by a line that is not a data row (a broken
+            table; the error names the breaking line); or if ``has_header`` is
+            true and the line above the first data row is blank, or starts
+            with a number (a data row with a non-numeric value, which would
+            otherwise be taken as the header row).
+    """
+    end = len(lines)
+    while end > 0 and lines[end - 1].strip() == "":
+        end -= 1
+    if end == 0:
+        raise ValueError("Input has no lines to parse.")
+
+    rows = [split_text_row(line, delim) for line in lines[:end]]
+    name = _delimiter_name(delim)
+
+    first = end
+    while first > 0 and _is_data_row(rows[first - 1]):
+        first -= 1
+
+    if first == end:
+        raise ValueError(
+            f"Line {end} ({lines[end - 1].strip()!r}) is not a row of numbers "
+            + f"separated by {name}.  The spectral data must be a table of "
+            + "numbers at the end of the file; check the delimiter."
+        )
+
+    stray = next((i for i in range(first - 1, -1, -1) if _is_data_row(rows[i])), None)
+    if stray is not None:
+        breaking = next(i for i in range(stray + 1, first) if not _is_data_row(rows[i]))
+        raise ValueError(
+            f"Line {breaking + 1} ({lines[breaking].strip()!r}) is not a row of "
+            + f"numbers separated by {name}, but it lies between data rows "
+            + f"(line {stray + 1} and line {first + 1}).  Every line of the "
+            + "table must hold numbers."
+        )
+
+    if not has_header:
+        return None, first, end
+
+    if first == 0:
+        # Column names that all parse as numbers (e.g. sample IDs) put the
+        # header row inside the numeric run; with no preamble it is line 1.
+        return 0, 1, end
+    if lines[first - 1].strip() == "":
+        raise ValueError(
+            f"Expected the header row on line {first}, directly above the "
+            + f"first data row (line {first + 1}), but line {first} is blank."
+        )
+    header_first = rows[first - 1][0]
+    if header_first.strip() != "" and _is_number(header_first):
+        raise ValueError(
+            f"Line {first} ({lines[first - 1].strip()!r}) starts with a number "
+            + f"but is not a row of numbers separated by {name}.  Expected "
+            + "either a data row or the header row of column names."
+        )
+    return first - 1, first, end
+
+
+def detect_text_delimiter(lines: List[str]) -> Optional[str]:
+    """Detect the delimiter of a table of spectral data in text.
+
+    Each of tab, comma and whitespace runs splits every line; the delimiter
+    that makes the most lines data rows (see ``find_text_table``) wins, then
+    the one that splits those rows into the most columns; remaining ties go to
+    the earlier candidate in that order.  Data rows are counted over the whole
+    input, so a table broken by one bad line still selects its delimiter and
+    the import reports the bad line.
+
+    Args:
+        lines: The input text, one string per line.
+
+    Returns:
+        ``"\\t"``, ``","``, or ``None`` for runs of whitespace.
+
+    Raises:
+        ValueError: If no candidate delimiter makes any line a data row.
+    """
+    best = None
+    best_score = (0, 0)
+    for delim in TEXT_DELIMITER_CANDIDATES:
+        rows = [split_text_row(line, delim) for line in lines]
+        data_rows = [row for row in rows if _is_data_row(row)]
+        if not data_rows:
+            continue
+        score = (len(data_rows), max(_real_width(row) for row in data_rows))
+        if score > best_score:
+            best, best_score = delim, score
+
+    if best_score == (0, 0):
+        raise ValueError("No delimiter (tab, comma or whitespace) splits the input into rows of numbers.")
+    return best
+
+
+def guess_text_header_row(lines: List[str], delim: Optional[str]) -> Optional[int]:
+    """Guess which line, if any, holds the column names of a text table.
+
+    The line directly above the first data row is taken as the header row when
+    it is not blank and has at least as many columns as that data row.  A
+    shorter line, such as a line of instrument metadata, is not a header row.
+
+    Args:
+        lines: The input text, one string per line.
+        delim: The field delimiter, or ``None`` for runs of whitespace.
+
+    Returns:
+        The 0-based index of the header row, or ``None`` when there is none.
+
+    Raises:
+        ValueError: As ``find_text_table`` does with ``has_header`` false.
+    """
+    _, first, _ = find_text_table(lines, delim, has_header=False)
+    if first == 0 or lines[first - 1].strip() == "":
+        return None
+    header_width = _real_width(split_text_row(lines[first - 1], delim))
+    if header_width < _real_width(split_text_row(lines[first], delim)):
+        return None
+    return first - 1
+
+
 def import_spectra_textfile(
     filename: str,
     delim="\t",
@@ -306,7 +518,7 @@ def import_spectra_textfile(
     ignore_value=None,
 ) -> List[Spectrum]:
     """
-    TODO - write docs
+    Read a text file and import its spectra with ``import_spectra_text``.
     """
     with open(filename) as f:
         lines = f.readlines()
@@ -332,57 +544,26 @@ def import_spectra_text(
     source_name=None,
 ) -> List[Spectrum]:
     """
-    TODO - write docs
+    Import spectra from lines of delimited text.
+
+    The table is located with ``find_text_table``:  lines above it (and above
+    its header row) are skipped, and trailing blank lines are ignored.  The
+    header row, when present, otherwise the first data row, defines the column
+    count.
+
+    ``delim`` is the field delimiter, or ``None`` to split on runs of
+    whitespace.
+
+    Raises ``ValueError`` when the table cannot be located (see
+    ``find_text_table``), when it has too few columns for ``wavelength_cols``,
+    or when a data row has a different number of columns; each message names
+    the line.
     """
 
-    def remove_trailing_newline(line):
-        """
-        Helper function to remove trailing "\n" newline character from lines,
-        where present.
-        """
-        if len(line) > 0 and line[-1] == "\n":
-            line = line[:-1]
-        return line
-
     def split_line(line: str) -> List[str]:
-        """Split a single input line into its delimited fields.
+        return split_text_row(line, delim)
 
-        The trailing newline character is removed first (if present) so it does
-        not become part of the final field, then the line is split on the
-        configured ``delim``.
-
-        Args:
-            line: A single raw line of input text, which may or may not end
-                with a ``"\\n"`` newline character.
-
-        Returns:
-            The line's fields, in order, as a list of strings.  The list always
-            has at least one element (a line with no delimiter yields a single
-            field).
-        """
-        return remove_trailing_newline(line).split(delim)
-
-    def real_width(parts: List[str]) -> int:
-        """Count the columns in a row, ignoring trailing blank fields.
-
-        Tools such as Excel pad rows with empty trailing delimiters when saving
-        tab-delimited text (e.g. ``"a\\tb\\t\\t\\t"``).  Those trailing blank
-        fields are padding artifacts, not real columns, so they are excluded
-        from the count.  Blank fields that are followed by a non-blank field
-        are *not* trailing and are therefore still counted.
-
-        Args:
-            parts: The fields of a single row, as returned by ``split_line``.
-
-        Returns:
-            The number of leading fields up to and including the last
-            non-blank (non-whitespace-only) field.  Returns ``0`` if every
-            field is blank.
-        """
-        n = len(parts)
-        while n > 0 and parts[n - 1].strip() == "":
-            n -= 1
-        return n
+    real_width = _real_width
 
     def make_spectrum_names(n):
         return [f"Spectrum {i}" for i in range(1, n + 1)]
@@ -390,14 +571,16 @@ def import_spectra_text(
     if wavelength_cols not in WavelengthCols:
         raise ValueError("wavelength_cols must be a value from WavelengthCols")
 
-    if len(lines) == 0:
-        raise ValueError("Input has no lines to parse.")
+    header_index, first_data, end = find_text_table(lines, delim, has_header)
 
-    # The first line (the header when present, otherwise the first data row)
-    # defines the real column count.  Trailing blank fields are padding
-    # artifacts and are ignored; blank fields *within* this width are kept
-    # because they mark where a shorter spectrum has ended.
-    num_cols = real_width(split_line(lines[0]))
+    # The header row when present, otherwise the first data row, defines the
+    # real column count.  Trailing blank fields are padding artifacts and are
+    # ignored; blank fields *within* this width are kept because they mark
+    # where a shorter spectrum has ended.
+    ref_index = header_index if has_header else first_data
+    ref_desc = f"line {ref_index + 1} (the {'header row' if has_header else 'first data row'})"
+    ref_desc_cap = ref_desc[0].upper() + ref_desc[1:]
+    num_cols = real_width(split_line(lines[ref_index]))
 
     def strip_padding(parts: List[str]) -> List[str]:
         """Remove trailing blank padding fields that lie beyond ``num_cols``.
@@ -426,24 +609,27 @@ def import_spectra_text(
     if wavelength_cols == WavelengthCols.ODD_COLS:
         if num_cols < 2:
             raise ValueError(
-                "Input has fewer than two columns, so " + "wavelengths cannot be in the odd columns."
+                f"{ref_desc_cap} has fewer than two columns when split "
+                + f"on {_delimiter_name(delim)}, so wavelengths cannot be in the odd columns."
             )
 
         if num_cols % 2 != 0:
             raise ValueError(
-                f"Input has odd number of columns ({num_cols}), "
+                f"{ref_desc_cap} has an odd number of columns ({num_cols}), "
                 + "so wavelengths cannot be in the odd columns."
             )
 
     if wavelength_cols == WavelengthCols.FIRST_COL and num_cols <= 1:
-        raise ValueError("Input has only one column, so wavelengths " + "cannot be in the first column.")
+        raise ValueError(
+            f"{ref_desc_cap} has only one column when split on "
+            + f"{_delimiter_name(delim)}, so wavelengths cannot be in the first column.  "
+            + "Check the delimiter."
+        )
 
-    line_no = 1
     header_parts = None
     if has_header:
-        header_parts = strip_padding(split_line(lines[0]))
-        lines = lines[1:]
-        line_no = 2
+        header_parts = strip_padding(split_line(lines[header_index]))
+    line_no = first_data + 1
 
     spectrum_names = []
     wavelength_names = []
@@ -489,7 +675,7 @@ def import_spectra_text(
         # print(f'Spectrum {i}:  name="{spectrum_data.spectrum_name}" ' +
         #       f'allbands_name="{spectrum_data.allbands_name}"')
 
-    for line in lines:
+    for line in lines[first_data:end]:
         # Split the line, dropping any trailing blank fields that are just
         # delimiter padding (e.g. from Excel's tab-delimited export).
         line_parts = strip_padding(split_line(line))
@@ -505,7 +691,7 @@ def import_spectra_text(
             stray = next(i for i in range(num_cols, len(line_parts)) if line_parts[i].strip() != "")
             raise ValueError(
                 f"Line {line_no} has a value ({line_parts[stray].strip()!r}) in "
-                + f"column {stray + 1}, but the first line establishes only "
+                + f"column {stray + 1}, but {ref_desc} establishes only "
                 + f"{num_cols} real columns.  Empty trailing columns (extra "
                 + "delimiters from a spreadsheet export) are ignored, but a "
                 + "column holding a value is never discarded."
@@ -514,7 +700,7 @@ def import_spectra_text(
         if len(line_parts) < num_cols:
             raise ValueError(
                 f"Line {line_no} has only {len(line_parts)} columns, "
-                + f"but the first line has {num_cols} columns."
+                + f"but {ref_desc} has {num_cols} columns."
             )
 
         # Update each spectrum we are importing.

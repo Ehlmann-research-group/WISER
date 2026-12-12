@@ -54,6 +54,7 @@ class ImportSpectraTextDialog(QDialog):
         self._ui.cbox_delimiter.addItem(self.tr("Tab"), "\t")
         self._ui.cbox_delimiter.addItem(self.tr("Comma"), ",")
         self._ui.cbox_delimiter.addItem(self.tr("Space"), " ")
+        self._ui.cbox_delimiter.addItem(self.tr("Whitespace (runs of spaces or tabs)"), None)
 
         self._ui.cbox_wavelength_units.addItem(self.tr("No units"), None)
         self._ui.cbox_wavelength_units.addItem(self.tr("Meters"), "m")
@@ -86,45 +87,42 @@ class ImportSpectraTextDialog(QDialog):
         self.update_results()
 
     def guess_delimiter(self):
-        avg_tabs = avg_occurrences_per_line(self._spectra_text, "\t")
-        avg_commas = avg_occurrences_per_line(self._spectra_text, ",")
-        # avg_spaces = avg_occurrences_per_line(self._spectra_text, ' ')
-
-        # We prioritize the delimiters since commas are definitely not numbers,
-        # and the others are whitespace so they can be stripped.  But, if there
-        # are no commas, then we can assume the delimiter is tabs (if they
-        # appear) or spaces (as the default fallback).
-        if avg_commas >= 1:
-            self.set_delimiter(",")
-        elif avg_tabs >= 1:
-            self.set_delimiter("\t")
-        else:
-            self.set_delimiter(" ")
+        """
+        Select the delimiter that splits the text into a table of numbers.  When
+        no delimiter does, the selection is left unchanged and the results pane
+        reports why the text cannot be parsed.
+        """
+        try:
+            delim = spectra_export.detect_text_delimiter(self._spectra_text)
+        except ValueError:
+            return
+        self.set_delimiter(delim)
 
     def set_delimiter(self, delim):
-        index = self._ui.cbox_delimiter.findData(delim)
-        if index == -1:
-            raise ValueError(f'"{delim}" is not in the delimiter-checkbox')
-
-        self._ui.cbox_delimiter.setCurrentIndex(index)
+        # findData() cannot match the whitespace item, whose data is None.
+        for index in range(self._ui.cbox_delimiter.count()):
+            if self._ui.cbox_delimiter.itemData(index) == delim:
+                self._ui.cbox_delimiter.setCurrentIndex(index)
+                return
+        raise ValueError(f'"{delim}" is not in the delimiter-checkbox')
 
     def guess_has_header(self):
         """
         This function takes the current delimiter and guesses whether or not
-        the input data has a header row or not.
+        the input data has a header row or not:  the line directly above the
+        table of numbers is the header row when it has at least as many columns
+        as the first data row.  Lines above the header row are not parsed.
+        When the text cannot be parsed with the current delimiter, the guesses
+        are left unchanged and the results pane reports why.
         """
-        header_row = self._spectra_text[0]
-        parts = header_row.split(self._ui.cbox_delimiter.currentData())
+        delim = self._ui.cbox_delimiter.currentData()
+        try:
+            header_index = spectra_export.guess_text_header_row(self._spectra_text, delim)
+        except ValueError:
+            return
 
-        # If we can parse everything in the first row as a number then we
-        # definitely don't have a header row.
-        has_header = False
-        for p in parts:
-            try:
-                float(p)
-            except ValueError:
-                has_header = True
-                break
+        has_header = header_index is not None
+        parts = spectra_export.split_text_row(self._spectra_text[header_index], delim) if has_header else []
 
         self._ui.ckbox_header_row.setChecked(has_header)
 

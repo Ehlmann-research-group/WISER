@@ -144,6 +144,32 @@ The **Load or import spectra** button in the plot toolbar offers:
 The same operation is on the **File** menu as **Import spectra from text
 file...**.
 
+### Text file layout
+
+WISER reads the table of numbers at the end of the file: each row holds a
+wavelength and one or more values, separated by a delimiter. Lines above the
+table, such as the instrument metadata that ASD ViewSpecPro writes with **Print
+Header Information**, are skipped. With **File has header row** checked, the
+line directly above the first row of numbers holds the column names, or the
+first line of the file when the table starts there; the names become the
+spectrum names. Blank lines at the end of the file are ignored.
+
+When the dialog opens, WISER detects the delimiter (**Tab**, **Comma**, or
+**Whitespace (runs of spaces or tabs)**) and whether a header row is present,
+and selects them under **Column delimiter:** and **File has header row**. Change
+either if the guess is wrong; the **Results** pane updates.
+
+An ASD ViewSpecPro ASCII export, written with column titles and organized in
+columns, has one **Wavelength** column and then one column per spectrum. Select
+**First column specifies wavelength values** if it is not already selected
+(for a file with one spectrum, **Odd columns specify wavelength values** reads
+the same), and choose **Nanometers** under **Wavelength units:**. Binary `.asd`
+files are not read; export them to text in ViewSpecPro first.
+
+If the file cannot be read, the **Results** pane names the line that broke the
+table and what was expected there, for example a line of text between two rows
+of numbers, or a delimiter that does not split the rows into numbers.
+
 Imported libraries are **listed but not drawn**, because several hundred spectra
 at once would be unreadable. Right-click a spectrum name and choose **Show
 spectrum** to draw that one. Right-click the library name and choose **Show all
