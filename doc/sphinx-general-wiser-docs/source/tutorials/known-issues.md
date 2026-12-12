@@ -1,10 +1,9 @@
-# Known Issues and Instructor Notes
+# Known Issues
 
-This page is written against **WISER 3.1.0**, the release used in the spring
-2027 class. The first half lists the problems a student can still run into in
-that release, each with a way around it. The second half is for instructors and
-teaching assistants: which data sizes to hand out, how long things take, where
-the install instructions are, and where problems get reported.
+This page is written against **WISER 3.1.0**. The first half lists the problems
+you can still run into in that release, each with a way around it. The second
+half covers which data sizes work well, how long things take, where the install
+instructions are, and where to report problems.
 
 To check which version you are running, open **WISER ▸ About WISER** on macOS,
 or **Help ▸ About WISER** on Windows and Linux.
@@ -83,16 +82,15 @@ or **Help ▸ About WISER** on Windows and Linux.
 : Polygon ROIs now include the pixels along the edge from the last vertex back
   to the first, which earlier versions left out, so pixel counts, statistics and
   mean spectra change slightly. This is a fix, not a fault: regenerate any
-  answer key built on polygon ROIs with 3.1.0.
+  results built on polygon ROIs with 3.1.0.
 
 ---
 
-## Instructor notes
+## Data, installation and support
 
 ### Recommended data sizes
 
-Hand out spatial subsets, not full scenes, unless the lab is about handling a
-full scene.
+Work with spatial subsets, not full scenes, where you can.
 
 | Data | Size | Open and first display | Changing bands | Contrast stretch |
 |---|---|---|---|---|
@@ -105,32 +103,31 @@ synthetic granule (1280 × 1242 pixels, 285 bands) that uses the same chunking
 and compression as a real EMIT L2A file: 7.6 s to open and display, 7.4 s to
 change the RGB bands in all three panes, 0.5 s to open the Stretch Builder and
 0.7 s to apply a 2.5% linear stretch. A real LP DAAC granule has not yet been
-timed on a typical student laptop.
+timed on a typical laptop.
 
 WISER keeps up to 128 MB of decoded bands per open netCDF dataset, so having
 several full granules open at once adds to memory use. The install page asks
 for 8 GB of memory at minimum and recommends 16–32 GB; band math and several
 analysis tools load their inputs into memory, so a full scene on an 8 GB laptop
-is where students are most likely to see slowdowns.
+is where slowdowns are most likely.
 
 Tools that run in the background (band math on images, PCA, MNF, K-means,
 filters) show their progress in the **Activity Monitor**, opened from the button
 at the right of the status bar, and can be cancelled there. How long each takes
-on a full granule on student hardware has not been measured.
+on a full granule on a typical laptop has not been measured.
 
 ### Tutorial data
 
 The {doc}`tutorials <index>` use small datasets that ship with the WISER source,
-not with the installers. Students who installed WISER from a release need to
+not with the installers. If you installed WISER from a release, you need to
 download the repository once (**Code ▸ Download ZIP** on the GitHub page, or
 `git clone`), as the tutorials index describes.
 
-### Installing on student laptops
+### Installing
 
-Point students at {doc}`Install WISER <../installation>`. It covers choosing
-the right file (Apple Silicon or Intel Mac, Windows, Linux), the first launch on
-each platform, checking the version, and the common failures. The ones students
-hit most often:
+{doc}`Install WISER <../installation>` covers choosing the right file (Apple
+Silicon or Intel Mac, Windows, Linux), the first launch on each platform,
+checking the version, and the common failures. The most common ones:
 
 - **macOS 14 (Sonoma) or newer is required.** Older Macs need a macOS update
   first.
@@ -138,9 +135,9 @@ hit most often:
   Mac. The `macos-x64` file runs on Apple Silicon, but more slowly.
 - **Windows.** Windows 10 or 11, 64-bit. The 3.1.0 installer is code-signed,
   but Windows may still show the blue **Windows protected your PC** window
-  until the certificate builds a reputation; students click **More info**, then
+  until the certificate builds a reputation; click **More info**, then
   **Run anyway**, as {doc}`Install WISER <../installation>` describes. If there
-  is no **Run anyway** button, the laptop's administrator has blocked
+  is no **Run anyway** button, the computer's administrator has blocked
   unrecognized apps.
 
 ### What a saved project keeps
@@ -154,9 +151,9 @@ moved with it, or saving as self-contained. Bands and stretches given to a
 single main-window panel are not saved. See
 {doc}`Projects <../user-content/projects>` for the details.
 
-### Where students report problems
+### Reporting problems
 
-Students report problems through the
+Report problems through the
 [WISER feedback form](https://forms.gle/eqkdnv9b2ogEUbPp6), which needs no
 GitHub account, or through
 [GitHub Issues](https://github.com/Ehlmann-research-group/WISER/issues/new/choose).
