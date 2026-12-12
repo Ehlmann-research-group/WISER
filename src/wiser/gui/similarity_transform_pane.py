@@ -214,6 +214,8 @@ class SimilarityTransformRasterView(TiledRasterView):
 
 
 class SimilarityTransformPane(RasterPane):
+    _shows_hover_highlight = False
+
     # The first parameter is the dataset, the second is the point
     pixel_selected_for_translation = Signal(object, tuple)
 
