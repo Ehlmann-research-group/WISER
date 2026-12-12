@@ -160,9 +160,10 @@ the neighbouring pixel would: the Zoom pane, the Spectrum Plot, the status bar
 and, with linked views, the other panels all follow. This is the quick way to
 step through neighbouring pixels while collecting spectra.
 
-- The keys act on the image you last clicked, in the main window or the Zoom
-  pane. If you have since clicked a text box or another control, click the image
-  again first.
+- The keys act on the image pane you last clicked or dragged in: the main
+  window (the panel you clicked, when split) or the Zoom pane. If you have since
+  clicked a text box or another control, click the selected pixel again first;
+  a click anywhere else on the image selects that pixel instead.
 - The cursor stops at the edge of the image.
 - When the cursor steps out of view, the pane scrolls to centre it.
 - Only the plain arrow keys move the cursor; with Shift, Ctrl, Cmd or Alt held
