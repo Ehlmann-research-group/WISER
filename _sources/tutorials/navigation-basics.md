@@ -79,7 +79,7 @@ deliver as Ctrl+scroll.
 | **Main window** | All of the above. Each panel of a split main window has its own zoom (see [Split main window](#split-main-window)) |
 | **Zoom** | **Zoom in**, **Zoom out**, the percentage box, Ctrl/Cmd+scroll and the zoom keys, in whole steps from 100% to 1600%. The first time it shows an image it starts at four times the main window's zoom, rounded up to a whole step and capped at 1600% |
 | **Context** | None. It always fits the image to the pane. Its **Fit image to window** button switches between fitting the whole image and fitting just one side, which leaves the other side scrollable. Ctrl/Cmd+scroll over it changes its size for the moment, but resizing the pane puts it back |
-| **Spectrum Plot** | No mouse zoom. To zoom in on part of a spectrum, right-click the plot, choose **Configure plot...**, tick **Manually specify X axis range** (or the Y axis one) and enter the range |
+| **Spectrum Plot** | Turn on **Zoom to box** on the plot toolbar and drag a box over the part of the spectrum to see. **Zoom back** steps back one zoom and **Reset zoom** returns to the full plot, or to the range set in **Configure plot...** (both are also on the plot's right-click menu when it is zoomed). Ctrl/Cmd+scroll does nothing there. For an exact range, use **Configure plot...** (see {doc}`Spectra and Spectral Libraries <../user-content/spectra-and-libraries>`) |
 
 ---
 
@@ -232,8 +232,10 @@ range by typing values instead.
 
 ### "The Spectrum Plot won't zoom"
 
-It has no mouse zoom. Right-click it, choose **Configure plot...**, and set the
-axis ranges by hand under **X Axis** and **Y Axis**.
+Scrolling does not zoom it. Turn on **Zoom to box** on the plot toolbar and drag
+a box; **Reset zoom** zooms back out. To type exact ranges,
+right-click the plot, choose **Configure plot...**, and set them under **X
+Axis** and **Y Axis**.
 
 ---
 

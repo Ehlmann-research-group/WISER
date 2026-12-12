@@ -94,6 +94,43 @@ area you chose deliberately rather than a square box.
 
 ---
 
+## Zooming the plot
+
+Three buttons on the plot toolbar zoom the plot without changing the spectra,
+the active spectrum or the selected point:
+
+| Button | Does |
+|---|---|
+| **Zoom to box** (magnifying glass with +) | While it is on, drag a box on the plot to zoom into it. A drag that is nearly flat zooms the x-axis only, and the y-axis keeps fitting the data (or keeps the range you entered in **Configure plot...**); a nearly vertical drag does the same for the y-axis. A plain click still selects a point. Click the button again to turn it off |
+| **Zoom back** (magnifying glass with −) | Step back to the view before the last box zoom |
+| **Reset zoom** | Return to the axis ranges set in **Configure plot...**: the full extent of the plotted spectra, unless you entered a range there |
+
+:::{figure} ../_static/images/spectrum_plot_zoom.png
+:width: 80%
+:align: center
+:alt: The spectrum plot of a Cuprite pixel zoomed to 2080–2280 nm, with Zoom to box switched on in the toolbar and the selected point on the 2210 nm absorption
+:::
+
+When the plot is zoomed, its right-click menu also offers **Zoom back** and
+**Reset zoom**. With **Zoom to box** off, dragging on the plot moves the
+selected point along the spectrum, as before.
+
+The zoom stays while you click other pixels or collect spectra, so you can step
+through pixels with one absorption feature filling the plot. It is discarded
+when the x-axis changes between wavelengths and band numbers or changes units.
+
+The box zoom is a view on top of the axis ranges in **Configure plot...**:
+
+- **Reset zoom** returns to those ranges: the full extent of the data, or the
+  range you entered under **Manually specify X axis range** (or the Y axis
+  one).
+- The dialog shows those ranges, not the zoomed one.
+- Pressing **OK** after changing a range setting discards the zoom history and
+  shows the range you entered. Pressing **OK** after changing only other
+  settings (fonts, legend, tick marks) keeps the zoom.
+
+---
+
 ## Configuring the plot
 
 The **gear** icon opens the configuration dialog. The plot's right-click menu
@@ -113,9 +150,10 @@ offers the same thing as **Configure plot...**:
 :alt: The spectrum plot configuration dialog
 :::
 
-The most useful setting here is the **x-axis range**: set it to bracket one
-absorption feature. A 400–2500 nm plot hides a 40 nm-wide band that a
-2100–2300 nm plot makes obvious.
+The **x-axis range** brackets one absorption feature: a 400–2500 nm plot hides
+a 40 nm-wide band that a 2100–2300 nm plot makes obvious. For a quick look,
+**Zoom to box** (above) does the same with a drag; enter the range here when
+you want a fixed, exact range, for example for a figure.
 
 To save a figure, right-click the plot and choose **Export plot to image...**:
 EPS, PDF, PNG or SVG at 72, 100 or 300 dpi. The image is the plot as shown, so

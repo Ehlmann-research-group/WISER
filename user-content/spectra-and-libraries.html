@@ -489,6 +489,7 @@
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#averaging">Averaging</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#zooming-the-plot">Zooming the plot</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuring-the-plot">Configuring the plot</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#importing-spectra">Importing spectra</a><ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#libraries-that-ship-with-wiser">Libraries that ship with WISER</a></li>
@@ -595,6 +596,51 @@ signature use a
 area you chose deliberately rather than a square box.</p>
 </section>
 <hr class="docutils" />
+<section id="zooming-the-plot">
+<h2>Zooming the plot<a class="headerlink" href="#zooming-the-plot" title="Link to this heading">#</a></h2>
+<p>Three buttons on the plot toolbar zoom the plot without changing the spectra,
+the active spectrum or the selected point:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Button</p></th>
+<th class="head"><p>Does</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>Zoom to box</strong> (magnifying glass with +)</p></td>
+<td><p>While it is on, drag a box on the plot to zoom into it. A drag that is nearly flat zooms the x-axis only, and the y-axis keeps fitting the data (or keeps the range you entered in <strong>Configure plot…</strong>); a nearly vertical drag does the same for the y-axis. A plain click still selects a point. Click the button again to turn it off</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Zoom back</strong> (magnifying glass with −)</p></td>
+<td><p>Step back to the view before the last box zoom</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Reset zoom</strong></p></td>
+<td><p>Return to the axis ranges set in <strong>Configure plot…</strong>: the full extent of the plotted spectra, unless you entered a range there</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../_images/spectrum_plot_zoom.png"><img alt="The spectrum plot of a Cuprite pixel zoomed to 2080–2280 nm, with Zoom to box switched on in the toolbar and the selected point on the 2210 nm absorption" src="../_images/spectrum_plot_zoom.png" style="width: 80%;" />
+</a>
+</figure>
+<p>When the plot is zoomed, its right-click menu also offers <strong>Zoom back</strong> and
+<strong>Reset zoom</strong>. With <strong>Zoom to box</strong> off, dragging on the plot moves the
+selected point along the spectrum, as before.</p>
+<p>The zoom stays while you click other pixels or collect spectra, so you can step
+through pixels with one absorption feature filling the plot. It is discarded
+when the x-axis changes between wavelengths and band numbers or changes units.</p>
+<p>The box zoom is a view on top of the axis ranges in <strong>Configure plot…</strong>:</p>
+<ul class="simple">
+<li><p><strong>Reset zoom</strong> returns to those ranges: the full extent of the data, or the
+range you entered under <strong>Manually specify X axis range</strong> (or the Y axis
+one).</p></li>
+<li><p>The dialog shows those ranges, not the zoomed one.</p></li>
+<li><p>Pressing <strong>OK</strong> after changing a range setting discards the zoom history and
+shows the range you entered. Pressing <strong>OK</strong> after changing only other
+settings (fonts, legend, tick marks) keeps the zoom.</p></li>
+</ul>
+</section>
+<hr class="docutils" />
 <section id="configuring-the-plot">
 <h2>Configuring the plot<a class="headerlink" href="#configuring-the-plot" title="Link to this heading">#</a></h2>
 <p>The <strong>gear</strong> icon opens the configuration dialog. The plot’s right-click menu
@@ -628,9 +674,10 @@ offers the same thing as <strong>Configure plot…</strong>:</p>
 <a class="reference internal image-reference" href="../_images/plot_config.png"><img alt="The spectrum plot configuration dialog" src="../_images/plot_config.png" style="width: 55%;" />
 </a>
 </figure>
-<p>The most useful setting here is the <strong>x-axis range</strong>: set it to bracket one
-absorption feature. A 400–2500 nm plot hides a 40 nm-wide band that a
-2100–2300 nm plot makes obvious.</p>
+<p>The <strong>x-axis range</strong> brackets one absorption feature: a 400–2500 nm plot hides
+a 40 nm-wide band that a 2100–2300 nm plot makes obvious. For a quick look,
+<strong>Zoom to box</strong> (above) does the same with a drag; enter the range here when
+you want a fixed, exact range, for example for a figure.</p>
 <p>To save a figure, right-click the plot and choose <strong>Export plot to image…</strong>:
 EPS, PDF, PNG or SVG at 72, 100 or 300 dpi. The image is the plot as shown, so
 it names the spectra only if the plot has a legend. The legend defaults to <strong>No
@@ -787,6 +834,7 @@ libraries all travel in a <code class="docutils literal notranslate"><span class
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#averaging">Averaging</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#zooming-the-plot">Zooming the plot</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuring-the-plot">Configuring the plot</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#importing-spectra">Importing spectra</a><ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#libraries-that-ship-with-wiser">Libraries that ship with WISER</a></li>

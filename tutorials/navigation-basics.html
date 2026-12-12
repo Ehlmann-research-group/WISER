@@ -661,7 +661,7 @@ deliver as Ctrl+scroll.</p>
 <td><p>None. It always fits the image to the pane. Its <strong>Fit image to window</strong> button switches between fitting the whole image and fitting just one side, which leaves the other side scrollable. Ctrl/Cmd+scroll over it changes its size for the moment, but resizing the pane puts it back</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>Spectrum Plot</strong></p></td>
-<td><p>No mouse zoom. To zoom in on part of a spectrum, right-click the plot, choose <strong>Configure plot…</strong>, tick <strong>Manually specify X axis range</strong> (or the Y axis one) and enter the range</p></td>
+<td><p>Turn on <strong>Zoom to box</strong> on the plot toolbar and drag a box over the part of the spectrum to see. <strong>Zoom back</strong> steps back one zoom and <strong>Reset zoom</strong> returns to the full plot, or to the range set in <strong>Configure plot…</strong> (both are also on the plot’s right-click menu when it is zoomed). Ctrl/Cmd+scroll does nothing there. For an exact range, use <strong>Configure plot…</strong> (see <a class="reference internal" href="../user-content/spectra-and-libraries.html"><span class="doc">Spectra and Spectral Libraries</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -821,8 +821,10 @@ range by typing values instead.</p>
 </section>
 <section id="the-spectrum-plot-won-t-zoom">
 <span id="the-spectrum-plot-wont-zoom"></span><h3>“The Spectrum Plot won’t zoom”<a class="headerlink" href="#the-spectrum-plot-won-t-zoom" title="Link to this heading">#</a></h3>
-<p>It has no mouse zoom. Right-click it, choose <strong>Configure plot…</strong>, and set the
-axis ranges by hand under <strong>X Axis</strong> and <strong>Y Axis</strong>.</p>
+<p>Scrolling does not zoom it. Turn on <strong>Zoom to box</strong> on the plot toolbar and drag
+a box; <strong>Reset zoom</strong> zooms back out. To type exact ranges,
+right-click the plot, choose <strong>Configure plot…</strong>, and set them under <strong>X
+Axis</strong> and <strong>Y Axis</strong>.</p>
 <hr class="docutils" />
 <p><strong>Next:</strong> <a class="reference internal" href="01-first-look.html"><span class="doc">Tutorial 1 — Your First Scene</span></a> puts these
 controls to work on a real image.</p>

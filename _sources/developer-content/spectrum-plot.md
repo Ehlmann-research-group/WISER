@@ -161,7 +161,7 @@ the in-code comment at `spectrum_plot.py:557-559` states:
 | Dataset-chooser toolbar | no | yes (`SpectrumPlotDatasetChooser`) |
 | Collect-spectrum / load-library actions | no | yes |
 | Spectral libraries | not shown | loaded, shown, hidden |
-| Plot rendering, axis/tick/font/legend config, mouse selection | yes (defined here) | inherited |
+| Plot rendering, axis/tick/font/legend config, mouse selection, box zoom | yes (defined here) | inherited |
 
 ### When to use which
 
