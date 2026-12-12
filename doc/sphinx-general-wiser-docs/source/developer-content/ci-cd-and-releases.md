@@ -71,11 +71,12 @@ request. We need to look into a way to speed up our builds
 (<10 minutes would be good).
 
 The deployment code is in the GitHub Actions workflow `prod-deploy.yml`. It builds WISER on every
-platform (Windows, macOS arm/intel, and the six Linux distro/arch targets). The Linux legs
-run the full `--test_mode` suite inside each distributable (a hard gate — a failing suite
-produces no tarball); Windows and macOS run a fast `--smoke` launch check in CI and the full
-`--test_mode` locally. Running these checks ensures WISER actually starts up and that core
-functionality was packaged correctly.
+platform (Windows, macOS arm/intel, and the six Linux distro/arch targets), then runs the
+`--smoke` launch check against each frozen build: Windows and macOS on the runner's desktop,
+Linux in-container under Xvfb via `install-linux/run_smoke.sh` (a Linux leg that fails it
+produces no tarball). The full `--test_mode` suite is run locally against the Windows and
+macOS builds before signing. Running these checks ensures WISER actually starts up and that
+core functionality was packaged correctly.
 
 It is important to note that these build artifacts still
 need some more work done to them in order to become our
@@ -94,12 +95,16 @@ build, we would have a test that would try opening up a very
 small JP2 file that we can run with a command like `./WISER_Bin --mode test`. So you can see how it is important
 to run tests on the build artifact.
 
-Note that "smoke test" means two different things in our pipeline. The **Linux** builds run
-the full `--test_mode` suite in-container via `install-linux/run_smoke.sh` (despite the
-name) — a failing suite fails the build and no tarball is produced. **Windows/macOS** run
-only a lightweight `--smoke` launch check in CI (start Qt, show the splash, exit) and rely
-on the full `--test_mode` being run locally before signing. Don't "standardize" the Linux
-path onto `--smoke` — that would silently drop the Linux test gate.
+`--smoke` runs the real startup path and then exits: it starts Qt, shows the splash,
+imports the GUI (GDAL, NumPy, matplotlib, numba and the rest of `wiser.gui.app`), constructs
+and shows the main window, processes events for about a second, closes the window and exits
+0. A failed GUI import, an exception while constructing the main window, any unhandled
+exception in a Qt slot or event handler, or a hard crash exits non-zero and fails the CI
+step. It skips the first-run bug-reporting dialog, which is modal. On headless Linux with no
+`DISPLAY` it uses Qt's `offscreen` platform; everywhere else it uses the native platform.
+`--smoke` does not open data or run band math, so it is a launch gate, not a substitute for
+the full `--test_mode` run before signing. `src/tests/test_smoke_launch.py` runs the same
+path from source.
 
 We want to build these
 artifacts and run these tests on `main` and `rel/**` banches
@@ -258,8 +263,8 @@ release time, so what ships is exactly what you tested.
 
 3. **Build and test** — run **Build and Smoke Test WISER** (`prod-deploy.yml`) via
    `workflow_dispatch` on the commit you intend to release. Every platform builds; each
-   Linux distro runs the full `--test_mode` suite in-container (a leg only produces a
-   tarball if its tests pass), and Windows/macOS run a `--smoke` launch check. Note the
+   build runs the `--smoke` launch check, which constructs the main window (a Linux leg
+   only produces a tarball if it passes). Note the
    **run ID** — you will promote this exact run.
 
 4. **Verify locally** — download the Linux tarballs from the run and test if needed. Build,
