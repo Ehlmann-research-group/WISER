@@ -609,6 +609,8 @@ class RasterPane(QWidget):
                 # Remove the rasterview-frame from the layout, and close it.
                 self._rasterview_layout.removeWidget(rasterview)
                 rasterview.close()
+                if self._hover_pixel is not None and self._hover_pixel[0] is rasterview:
+                    self._hover_pixel = None
 
                 # Remove the entry from the rasterviews collection
                 del self._rasterviews[position]

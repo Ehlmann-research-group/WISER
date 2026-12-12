@@ -283,3 +283,18 @@ def test_rendered_hover_shading_is_fainter_than_the_selection(model):
     hover_only = (30 * 4 + 1, 10 * 4 + 1)
     selected_only = (30 * 4 + 1, PIXEL[1] * 4 + 1)
     assert 0 < change(*hover_only) < change(*selected_only)
+
+
+def test_hover_on_a_removed_panel_is_dropped(model):
+    ds = model.load_dataset(_array())
+    model.app_state.set_config("raster.pixel_cursor_type", "ROW_COLUMN")
+    model.set_main_view_layout((1, 2))
+    model.set_main_view_rv((0, 1), ds.get_id())
+    _move_mouse(model.get_main_view_rv((0, 1)), (20, 10))
+
+    model.set_main_view_layout((1, 1))
+    assert model.main_view._hover_pixel is None
+
+    rv = model.get_main_view_rv((0, 0))
+    _move_mouse(rv, (5, 5))
+    assert _hover(model) == (rv, (5, 5))
