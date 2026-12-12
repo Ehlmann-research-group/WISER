@@ -107,8 +107,9 @@ the plot and choose **Configure plot...**. Both open the **Spectrum Plot
 Configuration** dialog. Three settings matter for this tutorial:
 
 - Under **X Axis**, tick **Manually specify X axis range** and set
-  **Minimum value:** and **Maximum value:** to zoom in on one absorption
-  feature.
+  **Minimum value:** and **Maximum value:** to fix the plot on one absorption
+  feature. For a quick look, the **Zoom to box** button on the plot toolbar
+  zooms to a box you drag, and **Reset zoom** zooms back out.
 - Under **New Spectra**, **Default area-average size** and **Default average
   mode:** average an *n* × *n* box around each click, by mean or median.
 - Under **Plot**, pick a **Legend:** position before you export a figure. It
