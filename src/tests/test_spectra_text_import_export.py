@@ -40,6 +40,7 @@ from wiser.raster.spectra_export import (
     import_spectra_text,
     import_spectra_textfile,
     export_spectrum_list,
+    read_spectra_text_lines,
 )
 from wiser.raster.spectrum import NumPyArraySpectrum
 
@@ -521,6 +522,46 @@ class TestImportSpectraTextDialogDefaults(unittest.TestCase):
             self.assertIsNone(dlg._ui.cbox_delimiter.currentData())
         finally:
             os.remove(path)
+
+
+class TestSpectraTextEncoding(unittest.TestCase):
+    """Issue #930: a text file decodes the same way on every platform, as
+    UTF-8 (byte-order mark removed) or else as cp1252."""
+
+    TEXT = "Spectrum saved at 25\u00b0C\r\nWavelength\tsample 45\u00b0\r\n350\t0.1\r\n351\t0.2\r\n"
+
+    def _import(self, data: bytes):
+        fd, path = tempfile.mkstemp(suffix=".txt")
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        try:
+            return read_spectra_text_lines(path), import_spectra_textfile(
+                path, delim="\t", wavelength_cols=WavelengthCols.FIRST_COL
+            )
+        finally:
+            os.remove(path)
+
+    def _assert_decoded(self, lines, spectra):
+        self.assertEqual(lines[0], "Spectrum saved at 25\u00b0C\n")
+        self.assertEqual(spectra[0].get_name(), "sample 45\u00b0")
+        np.testing.assert_allclose(spectra[0].get_spectrum(), [0.1, 0.2])
+
+    def test_utf8(self):
+        self._assert_decoded(*self._import(self.TEXT.encode("utf-8")))
+
+    def test_cp1252(self):
+        data = self.TEXT.encode("cp1252")
+        self.assertIn(b"\xb0", data)
+        self._assert_decoded(*self._import(data))
+
+    def test_utf8_byte_order_mark_is_removed(self):
+        lines, spectra = self._import(("Wavelength\tA\n350\t0.1\n").encode("utf-8-sig"))
+        self.assertEqual(lines[0], "Wavelength\tA\n")
+        self.assertEqual(spectra[0].get_name(), "A")
+
+    def test_neither_utf8_nor_cp1252_is_an_error(self):
+        with self.assertRaises(UnicodeDecodeError):
+            self._import(b"Wavelength\tA\x81\n350\t0.1\n")
 
 
 if __name__ == "__main__":
