@@ -113,3 +113,18 @@ def test_smoke_exits_1_on_exception_in_qt_event_handler(tmp_path):
     assert "Smoke check failed: unhandled exception" in result.stderr
     assert "close handler failed" in result.stderr
     assert PASS_MARKER not in result.stdout
+
+
+def test_smoke_exits_1_when_event_loop_ends_before_main_window_closes(tmp_path):
+    inject = _stand_in_app_module(
+        """
+        def __init__(self, **kwargs):
+            super().__init__()
+            QApplication.instance().quit()
+        """
+    )
+    inject = "from PySide6.QtWidgets import QApplication\n" + inject
+    result = _run_smoke(tmp_path, inject)
+    assert result.returncode == 1
+    assert "Smoke check failed: the event loop ended before the main window closed." in result.stderr
+    assert PASS_MARKER not in result.stdout

@@ -205,8 +205,9 @@ def main():
         action="store_true",
         help=(
             "Launch check: start Qt, show the splash, import the GUI, construct and show the "
-            "main window, process events briefly, close it and exit 0. Any startup failure "
-            "or unhandled exception exits 1."
+            "main window, process events briefly, close it and exit 0. A failed import or "
+            "main-window construction, an unhandled exception in a Qt slot or event handler, "
+            "or an event loop that ends before the main window closes exits 1."
         ),
     )
     # TODO(donnie):  Provide a way to specify Qt arguments
@@ -311,6 +312,7 @@ def main():
         if args.smoke:
             sys.excepthook = _smoke_excepthook
 
+        smoke_passed = False
         data_files: list[str] = list(args.data_files) if args.data_files else []
 
         import_thread = WiserGuiImportThread(app)
@@ -344,10 +346,12 @@ def main():
                 app.exit(1)
 
         def finish_smoke(wiser_ui) -> None:
+            nonlocal smoke_passed
             if not wiser_ui.close():
                 logger.error("Smoke check failed: the main window refused to close.")
                 app.exit(1)
                 return
+            smoke_passed = True
             print("Smoke check passed: main window constructed, shown and closed.")
             app.exit(0)
 
@@ -380,7 +384,11 @@ def main():
 
         # Command-line data files are opened in on_import_succeeded after the main window exists.
 
-        sys.exit(app.exec())
+        exit_code = app.exec()
+        if args.smoke and exit_code == 0 and not smoke_passed:
+            logger.error("Smoke check failed: the event loop ended before the main window closed.")
+            exit_code = 1
+        sys.exit(exit_code)
 
 
 if __name__ == "__main__":

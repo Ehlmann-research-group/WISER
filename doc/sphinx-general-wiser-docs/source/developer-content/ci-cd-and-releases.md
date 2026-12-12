@@ -86,9 +86,9 @@ need to be packaged into a .dmg and code-signed.
 
 ### "Production" Testing
 
-Currently, we test on our distributables in the github
-runners by running WISER with the `--test_mode` flag. We
-do this because we want to make sure everything in our
+The GitHub runners check each distributable with the `--smoke` launch check described
+below; the full `--test_mode` suite is run against a distributable locally. We
+run tests on the distributables because we want to make sure everything in our
 distributables was packaged up correctly. For example, to
 test that JP2OpenJPEG.dll was properly packaged into the
 build, we would have a test that would try opening up a very
@@ -99,8 +99,9 @@ to run tests on the build artifact.
 imports the GUI (GDAL, NumPy, matplotlib, numba and the rest of `wiser.gui.app`), constructs
 and shows the main window, processes events for about a second, closes the window and exits
 0. A failed GUI import, an exception while constructing the main window, any unhandled
-exception in a Qt slot or event handler, or a hard crash exits non-zero and fails the CI
-step. It skips the first-run bug-reporting dialog, which is modal. On headless Linux with no
+exception in a Qt slot or event handler, an event loop that ends before the main window
+closes, or a hard crash exits non-zero and fails the CI step; a hung run fails at the step's
+5-minute timeout (300 s in `run_smoke.sh` for Linux). It skips the first-run bug-reporting dialog, which is modal. On headless Linux with no
 `DISPLAY` it uses Qt's `offscreen` platform; everywhere else it uses the native platform.
 `--smoke` does not open data or run band math, so it is a launch gate, not a substitute for
 the full `--test_mode` run before signing. `src/tests/test_smoke_launch.py` runs the same
