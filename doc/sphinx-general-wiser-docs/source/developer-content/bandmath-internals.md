@@ -12,7 +12,7 @@ flowchart LR
     B --> C["Parse tree\nlark.Tree"]
     C --> D["Analyzer\nBandMathAnalyzer"]
     D --> E["BandMathExprInfo\ntype · shape · metadata"]
-    E --> F["Evaluator\n(subprocess)"]
+    E --> F["Evaluator\n(subprocess; in-process for spectra and numbers)"]
     F --> G["Result\nnumpy array / on-disk dataset"]
 ```
 
@@ -85,13 +85,15 @@ This is the public entry point called by the GUI. It:
 2. Parses the expression and assigns unique IDs to every tree node (via `UniqueIDAssigner`) — node IDs are used later to route per-operator read-ahead queues.
 3. Counts intermediate values the expression will create (`NumberOfIntermediatesFinder`) to estimate peak memory.
 4. Serializes all variables — `RasterDataSet`, `RasterDataBand`, and `Spectrum` objects wrap GDAL handles that cannot be pickled, so they are converted to a serializable form before being passed to the subprocess.
-5. Creates a `BandMathJob` and passes it to a `ProcessManager`, which spawns a worker subprocess.
-6. Returns immediately. Results are delivered later through callbacks:
+5. Creates a `BandMathJob`. If every variable is a spectrum or a number and the result is a spectrum or a number (`is_spectral_only_expression()`), it runs the job in the calling thread through an `InProcessManager`: spawning a subprocess re-imports WISER, which takes seconds, while the arithmetic on a spectrum takes microseconds. Otherwise it passes the job to a `ProcessManager`, which spawns a worker subprocess.
+6. Results are delivered through callbacks:
    - `succeeded_callback(result)` — called with the computed value
-   - `error_callback(task)` — called if evaluation raises
+   - `error_callback(task)` — called if evaluation raises, after a `["process_error", {...}]` message carrying the traceback on `status_callback`
    - `status_callback(msg)` — called with progress updates
 
-The subprocess entry point is `bandmath_subprocess_entrypoint()` → `eval_bandmath_expressions()`.
+   For a subprocess job the function returns immediately and the callbacks fire later. For an in-process job they have all fired before it returns, and an evaluation error is reported through them, not raised.
+
+Both paths run the same entry point, `bandmath_subprocess_entrypoint()` → `eval_bandmath_expressions()`; `ParallelTaskInProcess` (`gui/parallel_task.py`) hands it stand-ins for the child connection and return queue that emit the task's signals directly.
 
 ---
 

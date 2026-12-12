@@ -82,6 +82,10 @@ SINGLE_POINT_VALUE_FONTSIZE = 7
 
 NO_DATA_NOTE = "No data at this pixel"
 
+# A box-zoom drag shorter than this many pixels along an axis leaves that axis's range unchanged;
+# shorter than this along both axes, it is a click that selects a point.
+ZOOM_BOX_MIN_PIXELS = 5
+
 Y_LABEL_NO_QUANTITY = "Value"
 Y_LABEL_MIXED_QUANTITIES = "Data value (mixed units)"
 
@@ -569,11 +573,23 @@ class SpectrumPlotGeneric(QWidget):
         }
 
         # X-range and Y-range information.  Even when automatic range is on,
-        # the range values will reflect the current range of the plot.
+        # the range values will reflect the current range of the plot before
+        # any box zoom.
         self._x_autorange: bool = True
         self._y_autorange: bool = True
         self._x_range: Tuple[float, float] = (0.0, 1.0)
         self._y_range: Tuple[float, float] = (0.0, 1.0)
+
+        # Box-zoom history.  Each entry is the ((x_min, x_max), (y_min, y_max))
+        # view of one box zoom in data coordinates; the last entry is shown
+        # in place of the ranges above.  An axis range of None means that axis
+        # shows the range above.  Empty means not zoomed.
+        self._zoom_stack: List[Tuple[Optional[Tuple[float, float]], Optional[Tuple[float, float]]]] = []
+        # Display coordinates where a box-zoom drag started, or None
+        self._zoom_press: Optional[Tuple[float, float]] = None
+        # (uses wavelengths, x units) of the plotted x axis; a change empties
+        # the zoom history, whose ranges are in the old x coordinates
+        self._x_domain: Optional[Tuple[bool, Optional[u.Unit]]] = None
 
         # Major and minor tick information for both axes.
         self._x_autoticks: bool = True
@@ -625,6 +641,30 @@ class SpectrumPlotGeneric(QWidget):
         # ==================================================
         # TOOLBAR
         # Plot-configuration button on the right
+
+        if self._toolbar.actions():
+            self._toolbar.addSeparator()
+
+        self._act_zoom_box = add_toolbar_action(
+            self._toolbar, ":/icons/zoom-in.svg", self.tr("Zoom to box"), self
+        )
+        self._act_zoom_box.setCheckable(True)
+        self._act_zoom_box.toggled.connect(self._cancel_zoom_box)
+        self._act_zoom_box.setToolTip(
+            self.tr("Zoom to box: drag a box on the plot to zoom into it; a click still selects a point")
+        )
+
+        self._act_zoom_back = add_toolbar_action(
+            self._toolbar, ":/icons/zoom-out.svg", self.tr("Zoom back"), self
+        )
+        self._act_zoom_back.triggered.connect(self.zoom_back)
+
+        self._act_zoom_reset = add_toolbar_action(
+            self._toolbar, ":/icons/zoom-to-fit.svg", self.tr("Reset zoom"), self
+        )
+        self._act_zoom_reset.triggered.connect(self.reset_zoom)
+
+        self._update_zoom_actions()
 
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -789,6 +829,96 @@ class SpectrumPlotGeneric(QWidget):
             raise ValueError("Cannot set y-range if y-autorange is on")
 
         self._y_range = range
+        self._draw_spectra()
+
+    def is_zoomed(self) -> bool:
+        return bool(self._zoom_stack)
+
+    def zoom_back(self) -> None:
+        """
+        Return to the view before the last box zoom.  Raises ValueError if
+        the plot is not zoomed.
+        """
+        if not self._zoom_stack:
+            raise ValueError("Cannot zoom back: the plot is not zoomed")
+
+        self._zoom_stack.pop()
+        self._update_zoom_actions()
+        self._draw_spectra()
+
+    def reset_zoom(self) -> None:
+        """
+        Discard the box-zoom history and show the configured axis ranges
+        (automatic or manual).
+        """
+        self._zoom_stack.clear()
+        self._update_zoom_actions()
+        self._draw_spectra()
+
+    def _update_zoom_actions(self) -> None:
+        zoomed = self.is_zoomed()
+        self._act_zoom_back.setEnabled(zoomed)
+        self._act_zoom_reset.setEnabled(zoomed)
+
+    def _add_zoom_menu_items(self, menu: QMenu) -> None:
+        if not self.is_zoomed():
+            return
+
+        menu.addSeparator()
+        act = menu.addAction(self.tr("Zoom back"))
+        act.triggered.connect(self.zoom_back)
+
+        act = menu.addAction(self.tr("Reset zoom"))
+        act.triggered.connect(self.reset_zoom)
+
+    def _cancel_zoom_box(self) -> None:
+        """Abandon any box-zoom drag in progress."""
+        self._zoom_press = None
+        self._figure_canvas.drawRectangle(None)
+
+    def _clamp_to_axes(self, x: float, y: float) -> Tuple[float, float]:
+        """Clamp display coordinates (x, y) to the axes' bounding box."""
+        bbox = self._axes.bbox
+        return (min(max(x, bbox.x0), bbox.x1), min(max(y, bbox.y0), bbox.y1))
+
+    def _draw_zoom_box(self, x: float, y: float) -> None:
+        """Draw the box-zoom rectangle from the press point to display coordinates (x, y)."""
+        x0, y0 = self._zoom_press
+        x1, y1 = self._clamp_to_axes(x, y)
+        # Qt's y axis points down; matplotlib's display y axis points up.
+        height = self._figure.bbox.height
+        rect = [int(v) for v in (x0, height - y0, x1 - x0, y0 - y1)]
+        self._figure_canvas.drawRectangle(rect)
+
+    def _finish_zoom_box(self, x: float, y: float) -> None:
+        """
+        End a box-zoom drag at display coordinates (x, y).  A drag shorter than
+        ZOOM_BOX_MIN_PIXELS along both axes selects the point under the mouse;
+        otherwise the drag's box becomes the new view and is added to the zoom
+        history.  An axis along which the drag is shorter than
+        ZOOM_BOX_MIN_PIXELS keeps the range it has in the current view: the
+        previous zoom's range, or the configured range when there is none.
+        """
+        x0, y0 = self._zoom_press
+        self._zoom_press = None
+        self._figure_canvas.drawRectangle(None)
+
+        x1, y1 = self._clamp_to_axes(x, y)
+        to_data = self._axes.transData.inverted()
+
+        zoom_x = abs(x1 - x0) >= ZOOM_BOX_MIN_PIXELS
+        zoom_y = abs(y1 - y0) >= ZOOM_BOX_MIN_PIXELS
+        if not zoom_x and not zoom_y:
+            self._update_spectrum_mouse_click(pick_location=tuple(to_data.transform((x1, y1))))
+            return
+
+        (dx0, dy0), (dx1, dy1) = to_data.transform([(x0, y0), (x1, y1)])
+        prev_x, prev_y = self._zoom_stack[-1] if self._zoom_stack else (None, None)
+        x_view = (float(min(dx0, dx1)), float(max(dx0, dx1))) if zoom_x else prev_x
+        y_view = (float(min(dy0, dy1)), float(max(dy0, dy1))) if zoom_y else prev_y
+
+        self._zoom_stack.append((x_view, y_view))
+        self._update_zoom_actions()
         self._draw_spectra()
 
     def get_x_major_tick_interval(self) -> Optional[float]:
@@ -970,6 +1100,13 @@ class SpectrumPlotGeneric(QWidget):
         if self._x_units is None:
             self._x_units = u.nanometer
 
+        if self._spectrum_display_info:
+            x_domain = (use_wavelengths, self._x_units if use_wavelengths else None)
+            if x_domain != self._x_domain:
+                self._x_domain = x_domain
+                self._zoom_stack.clear()
+                self._update_zoom_actions()
+
         if use_wavelengths == self._plot_uses_wavelengths:
             for _, single_display_info in self._spectrum_display_info.items():
                 # Nothing has changed, so just generate a plot for the new spectrum
@@ -1070,6 +1207,8 @@ class SpectrumPlotGeneric(QWidget):
         act = menu.addAction(self.tr("Export plot to image..."))
         act.triggered.connect(self._on_export_plot_to_image)
 
+        self._add_zoom_menu_items(menu)
+
         if self._click is not None:
             menu.addSeparator()
             act = menu.addAction(self.tr("Hide selected point"))
@@ -1095,6 +1234,12 @@ class SpectrumPlotGeneric(QWidget):
         if event.guiEvent.button() != Qt.LeftButton:
             return
 
+        self._cancel_zoom_box()
+        if self._act_zoom_box.isChecked():
+            if event.inaxes is self._axes:
+                self._zoom_press = (event.x, event.y)
+            return
+
         self._plot_mouse_down = True
 
     def _on_mpl_mouse_move_event(self, event):
@@ -1108,6 +1253,10 @@ class SpectrumPlotGeneric(QWidget):
         print(f'event.guiEvent={event.guiEvent}')
         print(f'self._plot_mouse_down={self._plot_mouse_down} self._click={self._click}')
         """
+
+        if self._zoom_press is not None:
+            self._draw_zoom_box(event.x, event.y)
+            return
 
         if not self._plot_mouse_down:
             # print('Mouse button is not pressed, ignoring.')
@@ -1137,6 +1286,10 @@ class SpectrumPlotGeneric(QWidget):
         # then ignore the event.  (For example, if this was a right-click, Qt
         # will respond with a context-menu notification.)
         if event.guiEvent.button() != Qt.LeftButton:
+            return
+
+        if self._zoom_press is not None:
+            self._finish_zoom_box(event.x, event.y)
             return
 
         self._plot_mouse_down = False
@@ -1657,11 +1810,20 @@ class SpectrumPlotGeneric(QWidget):
             self._axes.set_ylim(bottom=self._y_range[0], top=self._y_range[1])
             # print(f'Y autorange off:  range is {self._y_range}')
 
+        x_zoom, y_zoom = self._zoom_stack[-1] if self._zoom_stack else (None, None)
+        if x_zoom is not None:
+            self._axes.set_xlim(x_zoom)
+        if y_zoom is not None:
+            self._axes.set_ylim(y_zoom)
+
+        x_view = self._axes.get_xlim()
+        y_view = self._axes.get_ylim()
+
         # Generate major and minor tick marks as needed
 
         if self._x_autoticks:
             # Automatically generate X-ticks
-            if single_x is not None:
+            if single_x is not None and x_zoom is None:
                 self._axes.xaxis.set_major_locator(matplotlib.ticker.FixedLocator([single_x]))
             else:
                 self._axes.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator())
@@ -1675,7 +1837,7 @@ class SpectrumPlotGeneric(QWidget):
             #     a terrible idea.
             ticks = []
             if self._x_major_tick_interval is not None:
-                ticks = generate_ticks(self._x_range[0], self._x_range[1], self._x_major_tick_interval)
+                ticks = generate_ticks(x_view[0], x_view[1], self._x_major_tick_interval)
             # print(f'x-major-ticks = {ticks}')
 
             if len(ticks) > TICK_THRESHOLD:
@@ -1690,7 +1852,7 @@ class SpectrumPlotGeneric(QWidget):
 
             ticks = []
             if self._x_minor_tick_interval is not None:
-                ticks = generate_ticks(self._x_range[0], self._x_range[1], self._x_minor_tick_interval)
+                ticks = generate_ticks(x_view[0], x_view[1], self._x_minor_tick_interval)
             # print(f'x-minor-ticks = {ticks}')
 
             if len(ticks) > TICK_THRESHOLD:
@@ -1716,7 +1878,7 @@ class SpectrumPlotGeneric(QWidget):
             #     a terrible idea.
             ticks = []
             if self._y_major_tick_interval is not None:
-                ticks = generate_ticks(self._y_range[0], self._y_range[1], self._y_major_tick_interval)
+                ticks = generate_ticks(y_view[0], y_view[1], self._y_major_tick_interval)
             # print(f'y-major-ticks = {ticks}')
 
             if len(ticks) > TICK_THRESHOLD:
@@ -1731,7 +1893,7 @@ class SpectrumPlotGeneric(QWidget):
 
             ticks = []
             if self._y_minor_tick_interval is not None:
-                ticks = generate_ticks(self._y_range[0], self._y_range[1], self._y_minor_tick_interval)
+                ticks = generate_ticks(y_view[0], y_view[1], self._y_minor_tick_interval)
             # print(f'y-minor-ticks = {ticks}')
 
             if len(ticks) > TICK_THRESHOLD:
@@ -1899,6 +2061,8 @@ class SpectrumPlot(SpectrumPlotGeneric):
 
         act = menu.addAction(self.tr("Export plot to image..."))
         act.triggered.connect(self._on_export_plot_to_image)
+
+        self._add_zoom_menu_items(menu)
 
         # Add plugin menu items
         add_plugin_context_menu_items(

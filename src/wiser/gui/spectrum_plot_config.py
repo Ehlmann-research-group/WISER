@@ -184,6 +184,10 @@ class SpectrumPlotConfigDialog(QDialog):
         self._ui.ledit_yaxis_minval.setText(f"{range[0]:g}")
         self._ui.ledit_yaxis_maxval.setText(f"{range[1]:g}")
 
+        # Accepting the dialog with edited axis-range inputs resets the plot's
+        # box zoom, so the plot shows the entered ranges.
+        self._initial_range_inputs = self._range_inputs()
+
         self._update_tick_results(
             self._ui.lbl_yaxis_tick_results,
             self._ui.ckbox_yaxis_major_ticks,
@@ -355,6 +359,16 @@ class SpectrumPlotConfigDialog(QDialog):
 
         return " ".join(result)
 
+    def _range_inputs(self):
+        return (
+            self._ui.gbox_xaxis_range.isChecked(),
+            self._ui.ledit_xaxis_minval.text().strip(),
+            self._ui.ledit_xaxis_maxval.text().strip(),
+            self._ui.gbox_yaxis_range.isChecked(),
+            self._ui.ledit_yaxis_minval.text().strip(),
+            self._ui.ledit_yaxis_maxval.text().strip(),
+        )
+
     def accept(self):
         app_state = self._spectrum_plot.get_app_state()
 
@@ -467,6 +481,9 @@ class SpectrumPlotConfigDialog(QDialog):
                 float(self._ui.ledit_yaxis_maxval.text().strip()),
             )
             self._spectrum_plot.set_y_range(range)
+
+        if self._range_inputs() != self._initial_range_inputs:
+            self._spectrum_plot.reset_zoom()
 
         # ==============================
         # New Spectra tab

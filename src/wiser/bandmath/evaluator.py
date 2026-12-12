@@ -1,3 +1,4 @@
+import copy
 import os
 import logging
 import inspect
@@ -63,7 +64,7 @@ from wiser.raster.loader import RasterDataLoader
 from wiser.raster.serializable import BasicValueSerialized
 from wiser.raster.spectrum import Spectrum
 
-from wiser.gui.subprocessing_manager import ProcessManager
+from wiser.gui.subprocessing_manager import InProcessManager, ProcessManager
 
 from osgeo import gdal, gdal_array
 import multiprocessing as mp
@@ -1141,7 +1142,7 @@ def start_bandmath_evaluation(
     cancelled_callback: Callable = lambda _: None,
     app_state: "ApplicationState" = None,
     use_synchronous_method=True,
-) -> ProcessManager:
+) -> Union[ProcessManager, InProcessManager]:
     """
     Evaluate a band-math expression using the specified variable and function
     definitions.
@@ -1168,8 +1169,17 @@ def start_bandmath_evaluation(
     *   VariableType.NUMBER:  float
     *   RasterDataSet:  RasterDataSet (instantiation)
 
-    The function returns the ProcessManager object that is managing the underlying
-    QThread and subprocess.
+    An expression whose variables are all spectra or numbers, and whose result is a
+    spectrum or a number, is evaluated in the calling thread before this function
+    returns; starting a subprocess for it would take far longer than the arithmetic.
+    It reports through the same callbacks, and an error it raises is reported through
+    ``status_callback`` and ``error_callback`` as a subprocess error is, not raised
+    from this function.  The function returns the ``InProcessManager`` that ran it.
+    Functions called by such an expression, plugin functions included, run on the
+    calling thread too.
+
+    Every other expression runs in a subprocess, and the function returns at once with
+    the ``ProcessManager`` that manages the underlying QThread and subprocess.
 
     Raises:
         BandMathMemoryError: for a single (non-batch) job, if its estimated peak memory
@@ -1210,6 +1220,11 @@ def start_bandmath_evaluation(
     # We must serialize RasterDataSet, RasterBand, and Spectrum objects because they
     # could have an underlying gdal or osgeo object that can't be pickled
     serialized_variables = serialize_bandmath_variables(lower_variables)
+    in_process = is_spectral_only_expression(lower_variables, expr_info)
+    if in_process:
+        # A subprocess evaluates copies of its inputs; so does an in-process job, so
+        # neither a function nor the result can share memory with a loaded spectrum.
+        serialized_variables = copy.deepcopy(serialized_variables)
 
     bandmath_job_data = BandMathJob(
         bandmath_expr=bandmath_expr,
@@ -1230,9 +1245,12 @@ def start_bandmath_evaluation(
 
     kwargs = {"bandmath_job_data": bandmath_job_data}
 
-    process_manager = ProcessManager(bandmath_subprocess_entrypoint, kwargs)
-    if app_state:
-        app_state.add_running_process(process_manager)
+    if in_process:
+        process_manager = InProcessManager(bandmath_subprocess_entrypoint, kwargs)
+    else:
+        process_manager = ProcessManager(bandmath_subprocess_entrypoint, kwargs)
+        if app_state:
+            app_state.add_running_process(process_manager)
 
     task = process_manager.get_task()
     task.cancelled.connect(cancelled_callback)
@@ -1246,6 +1264,20 @@ def start_bandmath_evaluation(
     task.succeeded.connect(lambda task: succeeded_callback(task.get_result()))
     process_manager.start_task()
     return process_manager
+
+
+def is_spectral_only_expression(
+    lower_variables: Dict[str, Tuple[VariableType, Serializable]],
+    expr_info: BandMathExprInfo,
+) -> bool:
+    """
+    Whether every variable is a spectrum or a number and the result is a spectrum or a
+    number, so the expression is small enough to evaluate in the GUI process.
+    """
+    spectral_types = (VariableType.SPECTRUM, VariableType.NUMBER)
+    return expr_info.result_type in spectral_types and all(
+        var_type in spectral_types for var_type, _ in lower_variables.values()
+    )
 
 
 def bandmath_subprocess_entrypoint(

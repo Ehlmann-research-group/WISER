@@ -1,4 +1,5 @@
 import logging
+import traceback
 
 from enum import Enum
 from typing import Any, Callable, Dict, Optional, Union
@@ -305,3 +306,73 @@ class ParallelTaskProcessPool(ParallelTask):
             return
 
         self.succeeded.emit(self)
+
+
+class _StatusConnection:
+    """Stands in for a child connection; each message sent is emitted on ``status``."""
+
+    def __init__(self, status: SignalInstance):
+        self._status = status
+
+    def send(self, msg: Any):
+        self._status.emit(msg)
+
+
+class _ResultQueue:
+    """Stands in for a return queue; the value put is kept as the task's result."""
+
+    def __init__(self, task: "ParallelTaskInProcess"):
+        self._task = task
+
+    def put(self, value: Any):
+        self._task._result = value
+
+
+class ParallelTaskInProcess(ParallelTask):
+    """
+    Runs a ``ProcessManager`` operation synchronously in the calling thread, for work
+    too small to justify starting a process.  The operation's ``child_conn`` messages
+    are emitted on ``status`` and the value it puts on ``return_queue`` becomes the
+    result, as with ``ParallelTaskProcess``.  An exception the operation raises is
+    reported the way ``child_trampoline`` reports one from a child process:  a
+    ``["process_error", {"type": "error", "traceback": ...}]`` message on ``status``,
+    then ``error``.  It is not re-raised.
+
+    The task blocks its caller until the operation returns, so it cannot be cancelled.
+    """
+
+    def __init__(self, operation: Callable, kwargs: Dict):
+        super().__init__(operation, kwargs)
+        self._state = ParallelTaskState.NOT_STARTED
+
+    def run(self):
+        """
+        Run the operation in the calling thread.  Call this directly, not through
+        ``start()``.
+        """
+        self._state = ParallelTaskState.RUNNING
+        self.started.emit(self)
+        try:
+            self._operation(
+                child_conn=_StatusConnection(self.status),
+                return_queue=_ResultQueue(self),
+                **self._kwargs,
+            )
+        except Exception as e:
+            logger.exception("In-process task failed")
+            self._error = e
+            self._state = ParallelTaskState.ERROR
+            self.status.emit(["process_error", {"type": "error", "traceback": traceback.format_exc()}])
+            self.error.emit(self)
+            return
+        self._state = ParallelTaskState.COMPLETED
+        self.succeeded.emit(self)
+
+    def start(self, *args, **kwargs):
+        raise RuntimeError("ParallelTaskInProcess runs in the calling thread; call run(), not start()")
+
+    def cancel(self, **kwargs):
+        pass
+
+    def get_task_state(self) -> ParallelTaskState:
+        return self._state
