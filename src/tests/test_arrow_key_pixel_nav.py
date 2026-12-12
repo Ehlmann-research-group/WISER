@@ -11,9 +11,11 @@ import pytest
 import tests.context  # noqa: F401 -- adds src/ to sys.path
 
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QAction
 from PySide6.QtTest import QTest
 
 from test_utils.test_model import WiserTestModel
+from wiser.raster.selection import SelectionType
 
 ROWS, COLS = 100, 120
 
@@ -152,12 +154,21 @@ def test_linked_views_follow_arrow_key(model):
     assert _spectrum_point(model) == (11, 20)
 
 
-def test_arrow_key_with_focus_in_text_field_does_nothing(model):
+@pytest.mark.parametrize("target", ["zoom_text_field", "pane_toolbar", "pane"])
+def test_arrow_key_in_another_widget_does_nothing(model, target):
+    # Keys go to the focused widget and, when it ignores them, to its parents.
+    # Only the image widget handles the arrow keys, so a key sent to a text
+    # field or to the raster pane's own toolbar, whose parent chain runs
+    # through the raster pane, leaves the selected pixel where it is.
     model.load_dataset(_array())
     model.click_raster_coord_main_view_rv((0, 0), (10, 20))
-    line_edit = model.main_view._cbox_zoom.lineEdit()
+    widget = {
+        "zoom_text_field": model.main_view._cbox_zoom.lineEdit(),
+        "pane_toolbar": model.main_view.get_toolbar(),
+        "pane": model.main_view,
+    }[target]
 
-    _press(line_edit, Qt.Key_Right)
+    _press(widget, Qt.Key_Right)
 
     assert _main_pixel(model) == (10, 20)
     assert _spectrum_point(model) == (10, 20)
@@ -171,6 +182,43 @@ def test_arrow_key_with_modifier_does_nothing(model, modifier):
     _press(model.get_main_view_rv()._image_widget, Qt.Key_Right, modifier)
 
     assert _main_pixel(model) == (10, 20)
+
+
+def test_arrow_key_with_keypad_modifier_moves_pixel(model):
+    # macOS reports the arrow keys with the keypad modifier.
+    model.load_dataset(_array())
+    model.click_raster_coord_main_view_rv((0, 0), (10, 20))
+
+    _press(model.get_main_view_rv()._image_widget, Qt.Key_Right, Qt.KeypadModifier)
+
+    assert _main_pixel(model) == (11, 20)
+
+
+def test_arrow_key_while_drawing_a_selection_does_nothing(model):
+    model.load_dataset(_array())
+    model.click_raster_coord_main_view_rv((0, 0), (10, 20))
+    act = QAction()
+    act.setData(SelectionType.RECTANGLE)
+    model.main_view._on_add_selection_to_roi(act)
+
+    _press(model.get_main_view_rv()._image_widget, Qt.Key_Right)
+
+    assert _main_pixel(model) == (10, 20)
+
+
+def test_arrow_key_in_unlinked_panel_of_another_dataset_does_nothing(model):
+    a = model.load_dataset(_array())
+    b = model.load_dataset(_array())
+    model.set_main_view_layout((1, 2))
+    model.set_main_view_rv((0, 0), a.get_id())
+    model.set_main_view_rv((0, 1), b.get_id())
+    model.click_raster_coord_main_view_rv((0, 0), (10, 20))
+
+    _press(model.get_main_view_rv((0, 1))._image_widget, Qt.Key_Right)
+
+    assert _main_pixel(model, (0, 0)) == (10, 20)
+    assert model.get_active_spectrum().get_dataset() is a
+    assert _spectrum_point(model) == (10, 20)
 
 
 def test_arrow_key_without_selected_pixel_does_nothing(model):
