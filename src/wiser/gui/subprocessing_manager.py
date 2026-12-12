@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 from PySide6.QtCore import *
 
-from wiser.gui.parallel_task import ParallelTaskProcess, ParallelTaskProcessPool
+from wiser.gui.parallel_task import ParallelTaskInProcess, ParallelTaskProcess, ParallelTaskProcessPool
 from wiser.utils.multiprocessing_context import CTX
 
 SENTINEL_RESULT = "__RESULT__"
@@ -125,6 +125,24 @@ class ProcessManager(QObject):
 
     def get_process_manager_id(self) -> int:
         return self._process_manager_id
+
+
+class InProcessManager(QObject):
+    """
+    Runs a ``ProcessManager`` operation in the calling thread instead of a child
+    process, through the same task signals.  ``start_task()`` returns only once the
+    operation has finished and every signal has been emitted.
+    """
+
+    def __init__(self, operation: Callable, kwargs: Dict):
+        super().__init__()
+        self._task = ParallelTaskInProcess(operation, kwargs)
+
+    def get_task(self) -> ParallelTaskInProcess:
+        return self._task
+
+    def start_task(self):
+        self._task.run()
 
 
 class MultiprocessingManager(QObject):
