@@ -102,7 +102,27 @@ Settings...** on Windows and Linux).
 
 **The pixel cursor** (red by default, **Pixel cursor color**)
 : Marks the pixel you last clicked, the one whose spectrum is in the Spectrum
-  Plot. Its shape is set by **Pixel cursor type**.
+  Plot. Its shape is set by **Pixel cursor type**:
+
+  | Pixel cursor type | Draws |
+  |---|---|
+  | **Crosshair** (the default) | A small cross centred on the pixel |
+  | **Large crosshair** | Thin lines through the pixel's centre across the whole image. Zoomed in, they are narrower than the pixel |
+  | **Crosshair with box** | The small cross, plus a box around the pixel from 400% zoom up |
+  | **Row and column** | Shades the pixel's whole row and column across the image in a see-through fill of the cursor colour, so the data still shows. Each is one image pixel wide from 100% zoom up, and one screen pixel wide below 100%. The selected pixel, where the two cross, is shaded darker. While the mouse pointer is over the image, the row and column under it are shaded too, much more faintly |
+
+  **Row and column** marks the image row and column the pixel lies on, for a
+  quick check of striping or calibration along them. The arrow keys move it one
+  row or column at a time (see
+  [Stepping with the arrow keys](#stepping-with-the-arrow-keys)), and the faint
+  shading follows the row and column under the pointer, even as the image
+  scrolls. The shading appears in the main window and the Zoom pane only.
+
+  :::{figure} ../_static/tutorials/nav_row_column.png
+  :width: 100%
+  :align: center
+  :alt: The WISER window with the Row and column pixel cursor: a see-through red band one image pixel wide runs along the selected pixel's row and column across the main window, a much fainter pair of bands marks the row and column under the mouse pointer lower right, the Zoom pane shows the selected pixel's bands magnified, and the Spectrum Plot shows the spectrum at pixel (60, 60)
+  :::
 
 **The active-panel outline** (your system's selection colour, often blue)
 : Appears only when the main window is split. It marks the panel the zoom
@@ -131,6 +151,26 @@ Clicking a pixel in the main window or the Zoom pane:
 If you click a panel showing a different image, the Context and Zoom panes
 switch to that image. Clicking in the Context pane only moves the main window;
 it does not plot a spectrum.
+
+### Stepping with the arrow keys
+
+After clicking a pixel, press the **arrow keys** to move the pixel cursor one
+pixel at a time: left, right, up or down. Each press does exactly what clicking
+the neighbouring pixel would: the Zoom pane, the Spectrum Plot, the status bar
+and, with linked views, the other panels all follow. This is the quick way to
+step through neighbouring pixels while collecting spectra.
+
+- The keys act on the image pane you last clicked or dragged in: the main
+  window (the panel you clicked, when split) or the Zoom pane. If you have since
+  clicked a text box or another control, click the selected pixel again first;
+  a click anywhere else on the image selects that pixel instead.
+- The cursor stops at the edge of the image.
+- When the cursor steps out of view, the pane scrolls to centre it.
+- Only the plain arrow keys move the cursor; with Shift, Ctrl, Cmd or Alt held
+  they do nothing. To pan, use the scroll wheel, the scroll bars or a
+  middle-button drag (see [Panning](#panning-moving-around)).
+- The arrow keys do nothing in the Context pane, and nothing before a pixel has
+  been clicked.
 
 ---
 

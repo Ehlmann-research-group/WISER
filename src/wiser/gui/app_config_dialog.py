@@ -238,6 +238,7 @@ class AppConfigDialog(QDialog):
         self._ui.cbox_pixel_cursor_type.addItem(self.tr("Crosshair"), "SMALL_CROSS")
         self._ui.cbox_pixel_cursor_type.addItem(self.tr("Large crosshair"), "LARGE_CROSS")
         self._ui.cbox_pixel_cursor_type.addItem(self.tr("Crosshair with box"), "SMALL_CROSS_BOX")
+        self._ui.cbox_pixel_cursor_type.addItem(self.tr("Row and column"), "ROW_COLUMN")
 
         self._ui.ledit_pixel_cursor_color.setText(self._app_state.get_config("raster.pixel_cursor_color"))
 
