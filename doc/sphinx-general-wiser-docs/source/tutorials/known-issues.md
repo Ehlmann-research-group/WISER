@@ -52,6 +52,14 @@ or **Help ▸ About WISER** on Windows and Linux.
 
 ### Band math
 
+**An expression with an image takes a few seconds to start.**
+: WISER runs an expression that uses an image or image band in a separate
+  process, which has to start before the calculation begins. Expect about 5
+  seconds, and up to about 30 seconds the first time after launching WISER,
+  even on a small image. The status bar says when the expression is running,
+  and the **Activity Monitor** shows its progress. An expression that uses only
+  spectra and numbers does not wait and finishes as soon as you click **OK**.
+
 **Functions cannot be used on very large cubes.**
 : WISER refuses an expression that calls a function, such as `sin(d)`, when the
   cube is too large to evaluate in one piece, and says so before anything runs
@@ -96,8 +104,8 @@ The full-granule figures were measured on a recent laptop with a full-size
 synthetic granule (1280 × 1242 pixels, 285 bands) that uses the same chunking
 and compression as a real EMIT L2A file: 7.6 s to open and display, 7.4 s to
 change the RGB bands in all three panes, 0.5 s to open the Stretch Builder and
-0.7 s to apply a 2.5% linear stretch. TODO(verify): time a real LP DAAC granule
-on a typical student laptop.
+0.7 s to apply a 2.5% linear stretch. A real LP DAAC granule has not yet been
+timed on a typical student laptop.
 
 WISER keeps up to 128 MB of decoded bands per open netCDF dataset, so having
 several full granules open at once adds to memory use. The install page asks
@@ -105,10 +113,10 @@ for 8 GB of memory at minimum and recommends 16–32 GB; band math and several
 analysis tools load their inputs into memory, so a full scene on an 8 GB laptop
 is where students are most likely to see slowdowns.
 
-Tools that run in the background (band math, PCA, MNF, K-means, filters) show
-their progress in the **Activity Monitor**, opened from the button at the right
-of the status bar, and can be cancelled there. How long each takes on a full
-granule on student hardware has not been measured. TODO(verify)
+Tools that run in the background (band math on images, PCA, MNF, K-means,
+filters) show their progress in the **Activity Monitor**, opened from the button
+at the right of the status bar, and can be cancelled there. How long each takes
+on a full granule on student hardware has not been measured.
 
 ### Tutorial data
 
