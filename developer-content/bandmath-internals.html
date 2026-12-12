@@ -893,7 +893,7 @@ window.runMermaid = runMermaid;</script>
     B --&gt; C[&quot;Parse tree\nlark.Tree&quot;]
     C --&gt; D[&quot;Analyzer\nBandMathAnalyzer&quot;]
     D --&gt; E[&quot;BandMathExprInfo\ntype · shape · metadata&quot;]
-    E --&gt; F[&quot;Evaluator\n(subprocess)&quot;]
+    E --&gt; F[&quot;Evaluator\n(subprocess; in-process for spectra and numbers)&quot;]
     F --&gt; G[&quot;Result\nnumpy array / on-disk dataset&quot;]
     </pre><p>Each phase has a distinct responsibility:</p>
 <ul class="simple">
@@ -994,21 +994,22 @@ window.runMermaid = runMermaid;</script>
 <section id="start-bandmath-evaluation">
 <span id="start_bandmath_evaluation"></span><h3><code class="docutils literal notranslate"><span class="pre">start_bandmath_evaluation()</span></code><a class="headerlink" href="#start-bandmath-evaluation" title="Link to this heading">#</a></h3>
 <p>This is the public entry point called by the GUI. It:</p>
-<ol class="arabic simple">
+<ol class="arabic">
 <li><p>Lowercases all variable and function names for case-insensitive matching.</p></li>
 <li><p>Parses the expression and assigns unique IDs to every tree node (via <code class="docutils literal notranslate"><span class="pre">UniqueIDAssigner</span></code>) — node IDs are used later to route per-operator read-ahead queues.</p></li>
 <li><p>Counts intermediate values the expression will create (<code class="docutils literal notranslate"><span class="pre">NumberOfIntermediatesFinder</span></code>) to estimate peak memory.</p></li>
 <li><p>Serializes all variables — <code class="docutils literal notranslate"><span class="pre">RasterDataSet</span></code>, <code class="docutils literal notranslate"><span class="pre">RasterDataBand</span></code>, and <code class="docutils literal notranslate"><span class="pre">Spectrum</span></code> objects wrap GDAL handles that cannot be pickled, so they are converted to a serializable form before being passed to the subprocess.</p></li>
-<li><p>Creates a <code class="docutils literal notranslate"><span class="pre">BandMathJob</span></code> and passes it to a <code class="docutils literal notranslate"><span class="pre">ProcessManager</span></code>, which spawns a worker subprocess.</p></li>
-<li><p>Returns immediately. Results are delivered later through callbacks:</p>
+<li><p>Creates a <code class="docutils literal notranslate"><span class="pre">BandMathJob</span></code>. If every variable is a spectrum or a number and the result is a spectrum or a number (<code class="docutils literal notranslate"><span class="pre">is_spectral_only_expression()</span></code>), it runs the job in the calling thread through an <code class="docutils literal notranslate"><span class="pre">InProcessManager</span></code>: spawning a subprocess re-imports WISER, which takes seconds, while the arithmetic on a spectrum takes microseconds. Otherwise it passes the job to a <code class="docutils literal notranslate"><span class="pre">ProcessManager</span></code>, which spawns a worker subprocess.</p></li>
+<li><p>Results are delivered through callbacks:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">succeeded_callback(result)</span></code> — called with the computed value</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">error_callback(task)</span></code> — called if evaluation raises</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">error_callback(task)</span></code> — called if evaluation raises, after a <code class="docutils literal notranslate"><span class="pre">[&quot;process_error&quot;,</span> <span class="pre">{...}]</span></code> message carrying the traceback on <code class="docutils literal notranslate"><span class="pre">status_callback</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">status_callback(msg)</span></code> — called with progress updates</p></li>
 </ul>
+<p>For a subprocess job the function returns immediately and the callbacks fire later. For an in-process job they have all fired before it returns, and an evaluation error is reported through them, not raised.</p>
 </li>
 </ol>
-<p>The subprocess entry point is <code class="docutils literal notranslate"><span class="pre">bandmath_subprocess_entrypoint()</span></code> → <code class="docutils literal notranslate"><span class="pre">eval_bandmath_expressions()</span></code>.</p>
+<p>Both paths run the same entry point, <code class="docutils literal notranslate"><span class="pre">bandmath_subprocess_entrypoint()</span></code> → <code class="docutils literal notranslate"><span class="pre">eval_bandmath_expressions()</span></code>; <code class="docutils literal notranslate"><span class="pre">ParallelTaskInProcess</span></code> (<code class="docutils literal notranslate"><span class="pre">gui/parallel_task.py</span></code>) hands it stand-ins for the child connection and return queue that emit the task’s signals directly.</p>
 </section>
 </section>
 <hr class="docutils" />

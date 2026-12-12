@@ -31,6 +31,7 @@ from wiser.gui.permanent_plugins.pca_plugin import PCAPlugin
 from wiser.gui.sav_golay import SavGolayPlugin
 from wiser.gui.spectral_angle_mapper_tool import SAMTool
 from wiser.gui.spectral_feature_fitting_tool import SFFTool
+from wiser.gui.subprocessing_manager import ProcessManager
 from wiser.raster import RasterDataSet
 from wiser.raster.data_cache import DataCache
 from wiser.raster.dataset import GeographicLinkState, reference_pixel_to_target_pixel_ds
@@ -1166,7 +1167,7 @@ class DataVisualizerApp(QMainWindow):
                         load_into_wiser=load_into_wiser,
                     )
 
-                bandmath.start_bandmath_evaluation(
+                process_manager = bandmath.start_bandmath_evaluation(
                     succeeded_callback=success_callback,
                     status_callback=partial(
                         bandmath_progress_callback,
@@ -1186,6 +1187,13 @@ class DataVisualizerApp(QMainWindow):
                     variables=variables,
                     functions=functions,
                 )
+                if isinstance(process_manager, ProcessManager):
+                    self.show_status_text(
+                        self.tr("Band math is running: {0}. Progress is in the Activity Monitor.").format(
+                            expression
+                        ),
+                        10,
+                    )
             except bandmath.BandMathMemoryError as e:
                 self._activity_monitor.remove_task(activity_id)
                 QMessageBox.critical(self, self.tr("Not Enough Memory for Band Math"), str(e))

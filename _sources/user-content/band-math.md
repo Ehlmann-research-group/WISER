@@ -30,6 +30,13 @@ For a worked example see
 Above the table, WISER reports the **result type and size**, for example
 `Result: Image Band, 150x150 (87.9KB)`. Read it before running anything large.
 
+An expression that uses only spectra and numbers is computed as soon as you
+click **OK**, and a spectrum result becomes the active spectrum. An expression
+with an image or image-band variable runs in the background: the status bar
+says it is running, and the **Activity Monitor** (the button at the right of
+the status bar) shows its progress and a **cancel** button. Either way, an
+error during the run is listed in the Activity Monitor.
+
 **Toggle Help** opens a reference panel listing every operator, beside the
 expression you are writing.
 
