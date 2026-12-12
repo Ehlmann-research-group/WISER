@@ -497,17 +497,102 @@ class TestImportSpectraTextDialogDefaults(unittest.TestCase):
 
         return ImportSpectraTextDialog(path)
 
+    def _choose(self, combo, data):
+        """Select the item holding ``data`` the way a user does, emitting ``activated``."""
+        for index in range(combo.count()):
+            if combo.itemData(index) == data:
+                combo.setCurrentIndex(index)
+                combo.activated.emit(index)
+                return
+        raise ValueError(f"{data!r} is not in the combo box")
+
+    def _ok_enabled(self, dlg):
+        from PySide6.QtWidgets import QDialogButtonBox
+
+        return dlg._ui.buttonBox.button(QDialogButtonBox.Ok).isEnabled()
+
+    def _write_temp(self, text):
+        fd, path = tempfile.mkstemp(suffix=".txt")
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        self.addCleanup(os.remove, path)
+        return path
+
     def test_defaults_import_tab_and_comma_exports(self):
         for path, delim in ((ASD_HEADER_TAB, "\t"), (ASD_HEADER_COMMA, ","), (ASD_MULTI_TAB, "\t")):
             with self.subTest(path=os.path.basename(path)):
                 dlg = self._dialog(path)
                 self.assertEqual(dlg._ui.cbox_delimiter.currentData(), delim)
                 self.assertTrue(dlg._ui.ckbox_header_row.isChecked())
+                self.assertFalse(dlg._ui.rb_wavelengths_none.isChecked())
+
+                # An ASD header says "Wavelength" with no unit, so the unit is required.
+                self.assertIsNone(dlg.get_spectra())
+                self.assertFalse(self._ok_enabled(dlg))
+                self.assertIn("wavelength units are not known", dlg._ui.txtedit_results.toPlainText())
+
+                self._choose(dlg._ui.cbox_wavelength_units, "nm")
+                self.assertTrue(self._ok_enabled(dlg))
+                self.assertIn("2151 bands, 350-2500 nm", dlg._ui.txtedit_results.toPlainText())
                 spectra = dlg.get_spectra()
                 self.assertIsNotNone(spectra)
                 self.assertEqual(len(spectra), 3 if path == ASD_MULTI_TAB else 1)
                 self.assertEqual(spectra[0].get_name(), "lab1_00000.asd")
                 self.assertEqual(spectra[0].num_bands(), 2151)
+                for spectrum in spectra:
+                    self.assertTrue(spectrum.has_wavelengths())
+                    self.assertEqual(spectrum.get_wavelength_units(), u.nm)
+                    wavelengths = spectrum.get_wavelengths()
+                    self.assertEqual((wavelengths[0].value, wavelengths[-1].value), (350.0, 2500.0))
+
+    def test_unit_in_header_imports_with_defaults(self):
+        path = self._write_temp("Wavelength (nm)\tA\n350\t0.1\n351\t0.2\n")
+        dlg = self._dialog(path)
+        self.assertTrue(self._ok_enabled(dlg))
+        self.assertIn("2 bands, 350-351 nm", dlg._ui.txtedit_results.toPlainText())
+        (spectrum,) = dlg.get_spectra()
+        self.assertEqual(spectrum.get_wavelength_units(), u.nm)
+
+    def test_empty_spectrum_column_imports_with_a_unit(self):
+        path = self._write_temp("Wavelength_um,A,EMPTY,,\n0.3466,26.5,,,\n0.3482,26.9,,,\n")
+        dlg = self._dialog(path)
+        self._choose(dlg._ui.cbox_wavelength_units, "um")
+        self.assertTrue(self._ok_enabled(dlg))
+        self.assertIn('"EMPTY" (0 bands)', dlg._ui.txtedit_results.toPlainText())
+        self.assertEqual([s.num_bands() for s in dlg.get_spectra()], [2, 0])
+
+    def test_no_wavelength_columns_imports_without_a_unit(self):
+        path = self._write_temp("A\tB\n0.1\t0.3\n0.2\t0.4\n")
+        dlg = self._dialog(path)
+        self.assertTrue(dlg._ui.rb_wavelengths_none.isChecked())
+        self.assertTrue(self._ok_enabled(dlg))
+        self.assertIn("2 bands, no wavelengths", dlg._ui.txtedit_results.toPlainText())
+        self.assertEqual(len(dlg.get_spectra()), 2)
+
+    def test_failed_parse_clears_the_previous_result(self):
+        dlg = self._dialog(ASD_HEADER_TAB)
+        self._choose(dlg._ui.cbox_wavelength_units, "nm")
+        self.assertIsNotNone(dlg.get_spectra())
+
+        self._choose(dlg._ui.cbox_delimiter, ",")
+        self.assertIn("ERROR", dlg._ui.txtedit_results.toPlainText())
+        self.assertIsNone(dlg.get_spectra())
+        self.assertFalse(self._ok_enabled(dlg))
+
+    def test_unparseable_file_disables_ok(self):
+        path = self._write_temp("not\na table\n")
+        dlg = self._dialog(path)
+        self.assertIsNone(dlg.get_spectra())
+        self.assertFalse(self._ok_enabled(dlg))
+
+    def test_changing_the_delimiter_guesses_the_header_again(self):
+        dlg = self._dialog(ASD_HEADER_TAB)
+        dlg._ui.ckbox_header_row.setChecked(False)
+        dlg._ui.rb_wavelengths_none.setChecked(True)
+
+        self._choose(dlg._ui.cbox_delimiter, "\t")
+        self.assertTrue(dlg._ui.ckbox_header_row.isChecked())
+        self.assertFalse(dlg._ui.rb_wavelengths_none.isChecked())
 
     def test_user_can_choose_whitespace_delimiter(self):
         fd, path = tempfile.mkstemp(suffix=".txt")

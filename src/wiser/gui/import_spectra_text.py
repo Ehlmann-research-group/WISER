@@ -70,7 +70,7 @@ class ImportSpectraTextDialog(QDialog):
 
         # Hook up event-handlers
 
-        self._ui.cbox_delimiter.activated.connect(lambda s: self.update_results())
+        self._ui.cbox_delimiter.activated.connect(lambda s: self.on_delimiter_changed())
         self._ui.ckbox_header_row.clicked.connect(lambda checked=False: self.update_results())
 
         self._ui.rb_wavelengths_1st_col.clicked.connect(lambda checked=False: self.update_results())
@@ -96,6 +96,10 @@ class ImportSpectraTextDialog(QDialog):
         except ValueError:
             return
         self.set_delimiter(delim)
+
+    def on_delimiter_changed(self):
+        self.guess_has_header()
+        self.update_results()
 
     def set_delimiter(self, delim):
         # findData() cannot match the whitespace item, whose data is None.
@@ -150,10 +154,17 @@ class ImportSpectraTextDialog(QDialog):
         This method attempts to parse the input text into spectra based on the
         current configuration.  If a failure occurs, the method outputs the
         failure into the results window.  If the spectra parse successfully,
-        the number, names, and band-counts of the spectra are output into the
-        results window.
+        the number, names, band-counts and wavelength ranges of the spectra are
+        output into the results window.  The OK button is enabled only while
+        the current configuration parses.
+
+        Wavelength columns need a unit, chosen in the dialog or read from a
+        WISER-style "Wavelength (unit)" header; without one the configuration
+        is reported as a failure, because the wavelength values would be
+        discarded.
         """
         self._ui.txtedit_results.clear()
+        self._spectra = None
 
         # Get out all the config so we can try parsing the data with it.
         delim = self._ui.cbox_delimiter.currentData()
@@ -179,13 +190,27 @@ class ImportSpectraTextDialog(QDialog):
                 wavelength_unit=wavelength_units,
             )
 
+            if wavelength_cols != spectra_export.WavelengthCols.NO_WAVELENGTHS and not all(
+                s.num_bands() == 0 or s.has_wavelengths() for s in spectra
+            ):
+                raise ValueError('The wavelength units are not known.  Choose them under "Wavelength units".')
+
             msg = self.tr("Successfully parsed text into {0} spectra:")
             msg = msg.format(len(spectra))
 
             msg += "<ul>"
             for s in spectra:
-                s_msg = self.tr('<li>"{0}" ({1} bands)</li>')
-                s_msg = s_msg.format(s.get_name(), s.num_bands())
+                if s.num_bands() == 0:
+                    s_msg = self.tr('<li>"{0}" (0 bands)</li>').format(s.get_name())
+                elif s.has_wavelengths():
+                    wls = s.get_wavelengths()
+                    s_msg = self.tr('<li>"{0}" ({1} bands, {2:g}-{3:g} {4})</li>')
+                    s_msg = s_msg.format(
+                        s.get_name(), s.num_bands(), wls[0].value, wls[-1].value, wls[0].unit.to_string()
+                    )
+                else:
+                    s_msg = self.tr('<li>"{0}" ({1} bands, no wavelengths)</li>')
+                    s_msg = s_msg.format(s.get_name(), s.num_bands())
                 msg += s_msg
             msg += "</ul>"
 
@@ -203,6 +228,7 @@ class ImportSpectraTextDialog(QDialog):
             msg = msg.format(str(e))
 
         self._ui.txtedit_results.setHtml(msg)
+        self._ui.buttonBox.button(QDialogButtonBox.Ok).setEnabled(self._spectra is not None)
 
     def get_spectra(self):
         return self._spectra

@@ -201,13 +201,24 @@ save, are not read; save the file as UTF-8 or plain text instead.
 When the dialog opens, WISER detects the delimiter (**Tab**, **Comma**, or
 **Whitespace (runs of spaces or tabs)**) and whether a header row is present,
 and selects them under **Column delimiter:** and **File has header row**. Change
-either if the guess is wrong; the **Results** pane updates.
+either if the guess is wrong; the **Results** pane updates. Changing the
+delimiter guesses the header row and the wavelength columns again.
+
+A wavelength column needs a unit. WISER reads it from a header such as
+`Wavelength (nm)`, the form WISER's own exports write; otherwise choose it under
+**Wavelength units:**. Until a unit is known, the **Results** pane reports "The
+wavelength units are not known" and **OK** is disabled, so the wavelengths are
+never silently dropped. When the file parses, the **Results** pane lists each
+spectrum with its band count and the wavelength range it read, for example
+"2151 bands, 350-2500 nm"; check the range before clicking **OK**. **OK** is
+enabled only while the current settings parse the file.
 
 An ASD ViewSpecPro ASCII export, written with column titles and organized in
 columns, has one **Wavelength** column and then one column per spectrum. Select
 **First column specifies wavelength values** if it is not already selected
 (for a file with one spectrum, **Odd columns specify wavelength values** reads
-the same), and choose **Nanometers** under **Wavelength units:**. Binary `.asd`
+the same), and choose **Nanometers** under **Wavelength units:**, because the
+ASD header says `Wavelength` without a unit. Binary `.asd`
 files are not read; export them to text in ViewSpecPro first.
 
 If the file cannot be read, the **Results** pane names the line that broke the
