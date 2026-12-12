@@ -32,6 +32,10 @@ class PixelReticleType(enum.Enum):
     # pixel.
     SMALL_CROSS_BOX = 3
 
+    # Shade the selected pixel's full row and column across the image, each
+    # one raster pixel wide, with a semi-transparent fill.
+    ROW_COLUMN = 4
+
 
 class LegendPlacement(enum.Enum):
     """
