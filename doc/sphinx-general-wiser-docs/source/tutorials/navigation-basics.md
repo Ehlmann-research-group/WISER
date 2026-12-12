@@ -164,6 +164,10 @@ step through neighbouring pixels while collecting spectra.
   window (the panel you clicked, when split) or the Zoom pane. If you have since
   clicked a text box or another control, click the selected pixel again first;
   a click anywhere else on the image selects that pixel instead.
+- Holding an arrow key moves the cursor continuously in the pane you are in.
+  The Spectrum Plot, the status bar and the other pane (main window or Zoom
+  pane) catch up once you release the key, so a large image does not stall
+  while you hold it.
 - The cursor stops at the edge of the image.
 - When the cursor steps out of view, the pane scrolls to centre it.
 - Only the plain arrow keys move the cursor; with Shift, Ctrl, Cmd or Alt held

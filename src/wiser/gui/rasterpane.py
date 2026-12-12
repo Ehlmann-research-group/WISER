@@ -75,6 +75,10 @@ _ARROW_KEY_STEPS = {
     Qt.Key_Down: (0, 1),
 }
 
+# How long after the last auto-repeat arrow-key step the moved pixel is emitted
+# as a click, which reads its spectrum and updates the other panes.
+_ARROW_KEY_REPEAT_SETTLE_MS = 200
+
 # The opacities of the ROW_COLUMN pixel reticle's row and column fill, for the
 # selected pixel and for the pixel under the mouse.
 ROW_COLUMN_FILL_ALPHA = 0.35
@@ -385,6 +389,14 @@ class RasterPane(QWidget):
         # The raster-view and raster pixel under the mouse, while the ROW_COLUMN
         # pixel reticle is chosen and the mouse is over that raster-view's image.
         self._hover_pixel: Optional[Tuple[RasterView, QPoint]] = None
+
+        # The raster-view position and selection of the latest auto-repeat
+        # arrow-key step, emitted as a click when the settle timer fires.
+        self._pending_arrow_key_step: Optional[Tuple[Tuple[int, int], SinglePixelSelection]] = None
+        self._arrow_key_settle_timer = QTimer(self)
+        self._arrow_key_settle_timer.setSingleShot(True)
+        self._arrow_key_settle_timer.setInterval(_ARROW_KEY_REPEAT_SETTLE_MS)
+        self._arrow_key_settle_timer.timeout.connect(self._emit_pending_arrow_key_step)
 
         self._task_delegate = None
 
@@ -924,14 +936,20 @@ class RasterPane(QWidget):
             key_event.key() in _ARROW_KEY_STEPS
             and (key_event.modifiers() & ~Qt.KeypadModifier) == Qt.NoModifier
         ):
-            self._step_pixel_highlight(rasterview, *_ARROW_KEY_STEPS[key_event.key()])
+            dx, dy = _ARROW_KEY_STEPS[key_event.key()]
+            self._step_pixel_highlight(rasterview, dx, dy, key_event.isAutoRepeat())
 
-    def _step_pixel_highlight(self, rasterview: RasterView, dx: int, dy: int) -> None:
+    def _step_pixel_highlight(self, rasterview: RasterView, dx: int, dy: int, auto_repeat: bool) -> None:
         """
         Moves the selected pixel shown in ``rasterview`` by ``(dx, dy)`` raster
         pixels, clamped to the raster-view's dataset, by emitting ``click_pixel``
         for the new pixel as a click on it would.  The raster-view scrolls to
         center the new pixel if it is not visible.
+
+        If ``auto_repeat`` is True, the step only moves this pane's selected
+        pixel, and ``click_pixel`` is emitted for the latest such step once no
+        step has been made for ``_ARROW_KEY_REPEAT_SETTLE_MS``.  This keeps a
+        held arrow key from reading one spectrum per repeat.
 
         This is a no-op if the raster-view shows no selected pixel, if the
         selected pixel lies outside the raster-view's dataset, or if the clamped
@@ -949,10 +967,30 @@ class RasterPane(QWidget):
         if new_coord == coord:
             return
 
-        self.click_pixel.emit(self._get_rasterview_position(rasterview), new_coord)
+        rasterview_pos = self._get_rasterview_position(rasterview)
+        if auto_repeat:
+            sel = SinglePixelSelection(new_coord, dataset)
+            self.set_pixel_highlight(sel, recenter=RecenterMode.NEVER)
+            self._pending_arrow_key_step = (rasterview_pos, sel)
+            self._arrow_key_settle_timer.start()
+        else:
+            self._arrow_key_settle_timer.stop()
+            self._pending_arrow_key_step = None
+            self.click_pixel.emit(rasterview_pos, new_coord)
 
         if not rasterview.get_visible_region().contains(new_coord):
             rasterview.make_point_visible(new_coord.x() + 0.5, new_coord.y() + 0.5)
+
+    def _emit_pending_arrow_key_step(self) -> None:
+        """
+        Emits ``click_pixel`` for the latest auto-repeat arrow-key step.  Nothing
+        is emitted if this pane's selected pixel has changed since that step,
+        for example by a click.
+        """
+        rasterview_pos, sel = self._pending_arrow_key_step
+        self._pending_arrow_key_step = None
+        if self._pixel_highlight is sel:
+            self.click_pixel.emit(rasterview_pos, sel.get_pixel())
 
     def _onRasterKeyRelease(self, rasterview, key_event):
         if self._has_delegate_for_rasterview(rasterview):

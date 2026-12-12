@@ -10,11 +10,13 @@ import pytest
 
 import tests.context  # noqa: F401 -- adds src/ to sys.path
 
-from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QAction
+from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtGui import QAction, QKeyEvent
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from test_utils.test_model import WiserTestModel
+from wiser.gui.rasterpane import _ARROW_KEY_REPEAT_SETTLE_MS
 from wiser.raster.selection import SelectionType
 
 ROWS, COLS = 100, 120
@@ -35,6 +37,16 @@ def model():
 
 def _press(widget, key, modifier=Qt.NoModifier):
     QTest.keyClick(widget, key, modifier)
+
+
+def _auto_repeat_press(widget, key):
+    QApplication.sendEvent(widget, QKeyEvent(QEvent.KeyPress, key, Qt.NoModifier, "", True))
+
+
+def _record_clicks(pane):
+    clicks = []
+    pane.click_pixel.connect(lambda pos, coord: clicks.append(coord.toTuple()))
+    return clicks
 
 
 def _main_pixel(model, rv_pos=(0, 0)):
@@ -238,3 +250,68 @@ def test_arrow_key_in_context_pane_does_nothing(model):
 
     assert _main_pixel(model) == (10, 20)
     assert _spectrum_point(model) == (10, 20)
+
+
+def test_single_arrow_key_press_updates_spectrum_immediately(model):
+    model.load_dataset(_array())
+    model.click_raster_coord_main_view_rv((0, 0), (10, 20))
+    clicks = _record_clicks(model.main_view)
+
+    _press(model.get_main_view_rv()._image_widget, Qt.Key_Right)
+
+    assert clicks == [(11, 20)]
+    assert _spectrum_point(model) == (11, 20)
+    assert not model.main_view._arrow_key_settle_timer.isActive()
+
+
+def test_held_arrow_key_reads_spectrum_once_for_final_pixel(model):
+    model.load_dataset(_array())
+    model.click_raster_coord_main_view_rv((0, 0), (10, 20))
+    clicks = _record_clicks(model.main_view)
+    widget = model.get_main_view_rv()._image_widget
+
+    for _ in range(5):
+        _auto_repeat_press(widget, Qt.Key_Right)
+
+    assert _main_pixel(model) == (15, 20)
+    assert clicks == []
+    assert _spectrum_point(model) == (10, 20)
+
+    QTest.qWait(3 * _ARROW_KEY_REPEAT_SETTLE_MS)
+
+    assert clicks == [(15, 20)]
+    assert _main_pixel(model) == (15, 20)
+    assert _zoom_pixel(model) == (15, 20)
+    assert _spectrum_point(model) == (15, 20)
+
+
+def test_arrow_key_press_after_held_key_updates_immediately(model):
+    model.load_dataset(_array())
+    model.click_raster_coord_main_view_rv((0, 0), (10, 20))
+    clicks = _record_clicks(model.main_view)
+    widget = model.get_main_view_rv()._image_widget
+
+    for _ in range(3):
+        _auto_repeat_press(widget, Qt.Key_Right)
+    _press(widget, Qt.Key_Down)
+
+    assert clicks == [(13, 21)]
+    assert _spectrum_point(model) == (13, 21)
+
+    QTest.qWait(3 * _ARROW_KEY_REPEAT_SETTLE_MS)
+
+    assert clicks == [(13, 21)]
+
+
+def test_click_after_held_arrow_key_is_not_overridden(model):
+    model.load_dataset(_array())
+    model.click_raster_coord_main_view_rv((0, 0), (10, 20))
+    widget = model.get_main_view_rv()._image_widget
+
+    for _ in range(3):
+        _auto_repeat_press(widget, Qt.Key_Right)
+    model.click_raster_coord_main_view_rv((0, 0), (40, 50))
+    QTest.qWait(3 * _ARROW_KEY_REPEAT_SETTLE_MS)
+
+    assert _main_pixel(model) == (40, 50)
+    assert _spectrum_point(model) == (40, 50)
