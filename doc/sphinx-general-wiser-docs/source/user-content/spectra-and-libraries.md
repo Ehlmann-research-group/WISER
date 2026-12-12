@@ -18,7 +18,9 @@ For a guided first pass see {doc}`Tutorial 2 <../tutorials/02-spectra>`.
 ## Getting a spectrum
 
 Click any pixel in the main window or the zoom pane. A crosshair marks it and
-its spectrum is plotted.
+its spectrum is plotted. Press the arrow keys to step the selection to the
+neighbouring pixel and plot its spectrum (see
+{doc}`Navigation Basics <../tutorials/navigation-basics>`).
 
 - The **x-axis** is wavelength when the dataset supplies wavelengths, band
   number otherwise. Units follow the header, in any unit WISER recognizes (see

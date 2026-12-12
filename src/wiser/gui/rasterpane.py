@@ -67,6 +67,15 @@ class RecenterMode(Enum):
     IF_NOT_VISIBLE = 2
 
 
+# The (dx, dy) raster-pixel step of the selected pixel for each arrow key.
+_ARROW_KEY_STEPS = {
+    Qt.Key_Left: (-1, 0),
+    Qt.Key_Right: (1, 0),
+    Qt.Key_Up: (0, -1),
+    Qt.Key_Down: (0, 1),
+}
+
+
 class TiledRasterView(RasterView):
     """
     This class subclasses the RasterView class for use in a tiled layout in the
@@ -843,6 +852,40 @@ class RasterPane(QWidget):
         if self._has_delegate_for_rasterview(rasterview):
             done = self._task_delegate.on_key_press(key_event)
             self._update_delegate(done)
+
+        elif (
+            key_event.key() in _ARROW_KEY_STEPS
+            and (key_event.modifiers() & ~Qt.KeypadModifier) == Qt.NoModifier
+        ):
+            self._step_pixel_highlight(rasterview, *_ARROW_KEY_STEPS[key_event.key()])
+
+    def _step_pixel_highlight(self, rasterview: RasterView, dx: int, dy: int) -> None:
+        """
+        Moves the selected pixel shown in ``rasterview`` by ``(dx, dy)`` raster
+        pixels, clamped to the raster-view's dataset, by emitting ``click_pixel``
+        for the new pixel as a click on it would.  The raster-view scrolls to
+        center the new pixel if it is not visible.
+
+        This is a no-op if the raster-view shows no selected pixel, if the
+        selected pixel lies outside the raster-view's dataset, or if the clamped
+        pixel is the selected pixel.
+        """
+        coord = self._pixel_highlight_coord(rasterview)
+        if coord is None or not rasterview.is_raster_coord_in_bounds(coord):
+            return
+
+        dataset = rasterview.get_raster_data()
+        new_coord = QPoint(
+            min(max(coord.x() + dx, 0), dataset.get_width() - 1),
+            min(max(coord.y() + dy, 0), dataset.get_height() - 1),
+        )
+        if new_coord == coord:
+            return
+
+        self.click_pixel.emit(self._get_rasterview_position(rasterview), new_coord)
+
+        if not rasterview.get_visible_region().contains(new_coord):
+            rasterview.make_point_visible(new_coord.x() + 0.5, new_coord.y() + 0.5)
 
     def _onRasterKeyRelease(self, rasterview, key_event):
         if self._has_delegate_for_rasterview(rasterview):
@@ -2341,20 +2384,17 @@ class RasterPane(QWidget):
             else:
                 raise ValueError(f"Unrecognized pixel cursor type {reticle_type}")
 
-    def _draw_pixel_highlight(self, rasterview, widget, paint_event):
+    def _pixel_highlight_coord(self, rasterview) -> Optional[QPoint]:
         """
-        This helper function draws the "currently selected pixel" highlight in
-        this raster-pane.  The color to draw with is taken from the application
-        state's config.
-
-        If there is no "currently selected pixel" highlight, this is a no-op.  So
-        is a highlight of a different dataset than the rasterview is showing,
-        unless ``_views_linked()`` is True and the two datasets can be linked, in
-        which case the pixel is mapped into the rasterview's dataset.
+        Returns the "currently selected pixel" in the raster coordinates of
+        ``rasterview``'s dataset, or None if there is no selected pixel or the
+        raster-view does not show it.  A selected pixel of a different dataset
+        than the rasterview is showing is not shown, unless ``_views_linked()``
+        is True and the two datasets can be linked, in which case the pixel is
+        mapped into the rasterview's dataset.
         """
-
         if self._pixel_highlight is None:
-            return
+            return None
 
         dataset = self._pixel_highlight.get_dataset()
 
@@ -2362,17 +2402,29 @@ class RasterPane(QWidget):
             rv_dataset = rasterview.get_raster_data()
 
             if rv_dataset is None or dataset is None:
-                return
+                return None
             reference_point = self._pixel_highlight.get_pixel()
             reference_pixel = (reference_point.x(), reference_point.y())
             target_pixel = reference_pixel_to_target_pixel_ds(reference_pixel, dataset, rv_dataset)
             if target_pixel is None:
                 # The highlighted dataset cannot be linked with this rasterview's.
-                return
-            coord = QPoint(*target_pixel)
-        else:
-            if dataset is not None and rasterview.get_raster_data() is not dataset:
-                return
-            coord = self._pixel_highlight.get_pixel()
+                return None
+            return QPoint(*target_pixel)
+
+        if dataset is not None and rasterview.get_raster_data() is not dataset:
+            return None
+        return self._pixel_highlight.get_pixel()
+
+    def _draw_pixel_highlight(self, rasterview, widget, paint_event):
+        """
+        This helper function draws the "currently selected pixel" highlight in
+        this raster-pane, where ``_pixel_highlight_coord()`` places it.  The
+        color to draw with is taken from the application state's config.
+
+        If the raster-view shows no selected pixel, this is a no-op.
+        """
+        coord = self._pixel_highlight_coord(rasterview)
+        if coord is None:
+            return
 
         self._draw_crosshair_at_coord(coord, widget, rasterview.get_scale())
