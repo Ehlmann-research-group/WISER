@@ -34,9 +34,13 @@ import tests.context  # noqa: F401 -- adds src/ to sys.path
 
 from wiser.raster.spectra_export import (
     WavelengthCols,
+    detect_text_delimiter,
+    find_text_table,
+    guess_text_header_row,
     import_spectra_text,
     import_spectra_textfile,
     export_spectrum_list,
+    read_spectra_text_lines,
 )
 from wiser.raster.spectrum import NumPyArraySpectrum
 
@@ -311,6 +315,253 @@ class TestExportImportRoundTrip(unittest.TestCase):
         np.testing.assert_allclose(imported[1].get_spectrum(), [0.5, np.nan])
         values = [w.to(u.nm).value for w in imported[1].get_wavelengths()]
         np.testing.assert_allclose(values, [1000, 2000])
+
+
+TEST_SPECTRA_DIR = os.path.join(os.path.dirname(__file__), "..", "test_utils", "test_spectra")
+
+# Synthetic models of ASD ViewSpecPro ASCII exports (issue #930), not instrument
+# output:  CRLF endings, 2151 bands at 350-2500 nm, a ``Wavelength`` column title
+# row.  The ``header`` files carry a 19-line metadata block and a blank line
+# above the column titles; the ``multi`` file has three spectrum columns.
+ASD_HEADER_TAB = os.path.join(TEST_SPECTRA_DIR, "asd_viewspecpro_header_tab_crlf.txt")
+ASD_HEADER_COMMA = os.path.join(TEST_SPECTRA_DIR, "asd_viewspecpro_header_comma_crlf.txt")
+ASD_MULTI_TAB = os.path.join(TEST_SPECTRA_DIR, "asd_viewspecpro_multi_tab_crlf.txt")
+
+
+def _read_raw_lines(path):
+    """Read a fixture keeping its CRLF line endings."""
+    with open(path, newline="") as f:
+        return f.readlines()
+
+
+class TestAsdViewSpecProImport(unittest.TestCase):
+    """Issue #930: ASD ViewSpecPro exports with a metadata block above the
+    table, and with a delimiter other than tab."""
+
+    def _assert_asd_spectrum(self, spectrum, name):
+        self.assertEqual(spectrum.get_name(), name)
+        self.assertEqual(spectrum.num_bands(), 2151)
+        values = [w.to(u.nm).value for w in spectrum.get_wavelengths()]
+        self.assertEqual((values[0], values[-1]), (350.0, 2500.0))
+
+    def test_metadata_block_is_skipped_tab(self):
+        spectra = import_spectra_textfile(
+            ASD_HEADER_TAB, delim="\t", wavelength_cols=WavelengthCols.FIRST_COL, wavelength_unit="nm"
+        )
+        self.assertEqual(len(spectra), 1)
+        self._assert_asd_spectrum(spectra[0], "lab1_00000.asd")
+
+    def test_metadata_block_is_skipped_comma(self):
+        spectra = import_spectra_textfile(
+            ASD_HEADER_COMMA, delim=",", wavelength_cols=WavelengthCols.FIRST_COL, wavelength_unit="nm"
+        )
+        self.assertEqual(len(spectra), 1)
+        self._assert_asd_spectrum(spectra[0], "lab1_00000.asd")
+
+    def test_multi_spectrum_export_imports_each_column(self):
+        spectra = import_spectra_textfile(
+            ASD_MULTI_TAB, delim="\t", wavelength_cols=WavelengthCols.FIRST_COL, wavelength_unit="nm"
+        )
+        self.assertEqual(len(spectra), 3)
+        for i, spectrum in enumerate(spectra):
+            self._assert_asd_spectrum(spectrum, f"lab1_0000{i}.asd")
+        self.assertFalse(np.allclose(spectra[0].get_spectrum(), spectra[2].get_spectrum()))
+
+    def test_crlf_lines_parse_without_carriage_returns(self):
+        """Lines handed over with ``\\r\\n`` still intact (not read through
+        universal newlines) give clean names and values."""
+        spectra = import_spectra_text(
+            _read_raw_lines(ASD_HEADER_TAB), delim="\t", wavelength_cols=WavelengthCols.FIRST_COL
+        )
+        self.assertEqual(spectra[0].get_name(), "lab1_00000.asd")
+        self.assertEqual(spectra[0].num_bands(), 2151)
+
+    def test_header_row_is_located_below_metadata(self):
+        lines = _read_raw_lines(ASD_HEADER_COMMA)
+        header, first, end = find_text_table(lines, ",", has_header=True)
+        self.assertEqual(lines[header].rstrip("\r\n"), "Wavelength,lab1_00000.asd")
+        self.assertEqual((first, end), (header + 1, len(lines)))
+        self.assertEqual(guess_text_header_row(lines, ","), header)
+
+    def test_metadata_line_is_not_guessed_as_header_row(self):
+        """Without a column-title row, the metadata line above the data has
+        fewer columns than the data and is not taken as the header row."""
+        lines = ["Spectrum file is reflectance data\n", "350\t0.1\n", "351\t0.2\n"]
+        self.assertIsNone(guess_text_header_row(lines, "\t"))
+
+    def test_delimiter_is_detected(self):
+        self.assertEqual(detect_text_delimiter(_read_raw_lines(ASD_HEADER_TAB)), "\t")
+        self.assertEqual(detect_text_delimiter(_read_raw_lines(ASD_HEADER_COMMA)), ",")
+        self.assertEqual(detect_text_delimiter(_read_raw_lines(ASD_MULTI_TAB)), "\t")
+        aligned = ["Wavelength   A      B\n", "350   0.10   0.20\n", "351   0.11   0.21\n"]
+        self.assertIsNone(detect_text_delimiter(aligned))
+
+    def test_broken_table_still_selects_its_delimiter(self):
+        """One bad line must not hide the delimiter, so the import error names
+        the bad line rather than the delimiter."""
+        lines = _read_raw_lines(ASD_HEADER_COMMA)
+        bad = next(i for i, line in enumerate(lines) if line.startswith("400,"))
+        lines[bad] = "400,#N/A\r\n"
+        self.assertEqual(detect_text_delimiter(lines), ",")
+        with self.assertRaisesRegex(ValueError, rf"Line {bad + 1} \('400,#N/A'\).*between data rows"):
+            import_spectra_text(lines, delim=",", wavelength_cols=WavelengthCols.FIRST_COL)
+
+    def test_no_delimiter_yields_a_table_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, "No delimiter"):
+            detect_text_delimiter(["Wavelength;A\n", "350;0,1\n"])
+
+    def test_whitespace_runs_delimiter(self):
+        lines = ["Wavelength   A      B\n", "350   0.10   0.20\n", "351   0.11   0.21\n"]
+        spectra = import_spectra_text(lines, delim=None, wavelength_cols=WavelengthCols.FIRST_COL)
+        self.assertEqual([s.get_name() for s in spectra], ["A", "B"])
+        np.testing.assert_allclose(spectra[1].get_spectrum(), [0.20, 0.21])
+
+
+class TestTextTableErrors(unittest.TestCase):
+    """Issue #930: a file that cannot be parsed names the line and what was
+    expected."""
+
+    def test_wrong_delimiter_names_the_line(self):
+        lines = _read_raw_lines(ASD_HEADER_COMMA)
+        expected = rf"Line {len(lines)} \('2500,.*'\) is not a row of numbers separated by tab"
+        with self.assertRaisesRegex(ValueError, expected):
+            import_spectra_text(lines, delim="\t", wavelength_cols=WavelengthCols.FIRST_COL)
+
+    def test_non_numeric_line_inside_table_is_not_skipped(self):
+        """A broken line inside the table is an error, not a preamble line:
+        the data rows above it are never silently dropped."""
+        lines = ["Wavelength\tA\n", "350\t0.1\n", "351\tbad\n", "352\t0.3\n"]
+        expected = r"Line 3 \('351\\tbad'\).*between data rows \(line 2 and line 4\)"
+        with self.assertRaisesRegex(ValueError, expected):
+            import_spectra_text(lines, delim="\t", wavelength_cols=WavelengthCols.FIRST_COL)
+
+    def test_blank_line_inside_table_is_an_error(self):
+        lines = ["Wavelength\tA\n", "350\t0.1\n", "\n", "352\t0.3\n"]
+        with self.assertRaisesRegex(ValueError, r"Line 3 \(''\).*between data rows"):
+            import_spectra_text(lines, delim="\t", wavelength_cols=WavelengthCols.FIRST_COL)
+
+    def test_trailing_blank_lines_are_ignored(self):
+        lines = ["Wavelength\tA\n", "350\t0.1\n", "351\t0.2\n", "\n", "  \n"]
+        spectra = import_spectra_text(lines, delim="\t", wavelength_cols=WavelengthCols.FIRST_COL)
+        np.testing.assert_allclose(spectra[0].get_spectrum(), [0.1, 0.2])
+
+    def test_numeric_column_names_on_line_1_are_the_header_row(self):
+        lines = ["001\t002\n", "0.1\t0.2\n", "0.3\t0.4\n"]
+        spectra = import_spectra_text(
+            lines, delim="\t", has_header=True, wavelength_cols=WavelengthCols.NO_WAVELENGTHS
+        )
+        self.assertEqual([s.get_name() for s in spectra], ["001", "002"])
+        np.testing.assert_allclose(spectra[1].get_spectrum(), [0.2, 0.4])
+
+    def test_bad_first_data_row_is_not_taken_as_the_header_row(self):
+        """A non-numeric value in the first data row must not turn that row
+        into the header row, which would drop the real header and a band."""
+        lines = ["Wavelength\tA\n", "350\tbad\n", "351\t0.2\n", "352\t0.3\n"]
+        with self.assertRaisesRegex(ValueError, r"Line 2 \('350\\tbad'\) starts with a number"):
+            import_spectra_text(lines, delim="\t", has_header=True, wavelength_cols=WavelengthCols.FIRST_COL)
+
+    def test_delimiter_only_row_inside_table_is_an_error(self):
+        lines = ["Wavelength\tA\n", "350\t0.1\n", "\t\t\n", "352\t0.3\n"]
+        with self.assertRaisesRegex(ValueError, r"Line 3 \(''\).*between data rows"):
+            import_spectra_text(lines, delim="\t", wavelength_cols=WavelengthCols.FIRST_COL)
+
+    def test_blank_line_above_data_is_not_a_header_row(self):
+        lines = ["Wavelength\tA\n", "\n", "350\t0.1\n"]
+        with self.assertRaisesRegex(ValueError, "Expected the header row on line 2.*line 2 is blank"):
+            import_spectra_text(lines, delim="\t", has_header=True, wavelength_cols=WavelengthCols.FIRST_COL)
+
+    def test_too_few_columns_names_the_header_row(self):
+        lines = ["Some metadata\n", "Wavelength\n", "350\n"]
+        expected = r"Line 2 \(the header row\) has only one column when split on tab"
+        with self.assertRaisesRegex(ValueError, expected):
+            import_spectra_text(lines, delim="\t", has_header=True, wavelength_cols=WavelengthCols.FIRST_COL)
+
+    def test_short_row_names_the_line_and_the_header_row(self):
+        lines = ["Meta\n", "Wavelength\tA\n", "350\t0.1\n", "351\n"]
+        expected = r"Line 4 has only 1 columns, but line 2 \(the header row\) has 2"
+        with self.assertRaisesRegex(ValueError, expected):
+            import_spectra_text(lines, delim="\t", has_header=True, wavelength_cols=WavelengthCols.FIRST_COL)
+
+
+class TestImportSpectraTextDialogDefaults(unittest.TestCase):
+    """Issue #930: the import dialog's defaults read ASD exports as-is."""
+
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _dialog(self, path):
+        from wiser.gui.import_spectra_text import ImportSpectraTextDialog
+
+        return ImportSpectraTextDialog(path)
+
+    def test_defaults_import_tab_and_comma_exports(self):
+        for path, delim in ((ASD_HEADER_TAB, "\t"), (ASD_HEADER_COMMA, ","), (ASD_MULTI_TAB, "\t")):
+            with self.subTest(path=os.path.basename(path)):
+                dlg = self._dialog(path)
+                self.assertEqual(dlg._ui.cbox_delimiter.currentData(), delim)
+                self.assertTrue(dlg._ui.ckbox_header_row.isChecked())
+                spectra = dlg.get_spectra()
+                self.assertIsNotNone(spectra)
+                self.assertEqual(len(spectra), 3 if path == ASD_MULTI_TAB else 1)
+                self.assertEqual(spectra[0].get_name(), "lab1_00000.asd")
+                self.assertEqual(spectra[0].num_bands(), 2151)
+
+    def test_user_can_choose_whitespace_delimiter(self):
+        fd, path = tempfile.mkstemp(suffix=".txt")
+        with os.fdopen(fd, "w") as f:
+            f.write("Wavelength   A\n350   0.1\n351   0.2\n")
+        try:
+            dlg = self._dialog(path)
+            self.assertIsNone(dlg._ui.cbox_delimiter.currentData())
+            dlg.set_delimiter(",")
+            self.assertEqual(dlg._ui.cbox_delimiter.currentData(), ",")
+            dlg.set_delimiter(None)
+            self.assertIsNone(dlg._ui.cbox_delimiter.currentData())
+        finally:
+            os.remove(path)
+
+
+class TestSpectraTextEncoding(unittest.TestCase):
+    """Issue #930: a text file decodes the same way on every platform, as
+    UTF-8 (byte-order mark removed) or else as cp1252."""
+
+    TEXT = "Spectrum saved at 25\u00b0C\r\nWavelength\tsample 45\u00b0\r\n350\t0.1\r\n351\t0.2\r\n"
+
+    def _import(self, data: bytes):
+        fd, path = tempfile.mkstemp(suffix=".txt")
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        try:
+            return read_spectra_text_lines(path), import_spectra_textfile(
+                path, delim="\t", wavelength_cols=WavelengthCols.FIRST_COL
+            )
+        finally:
+            os.remove(path)
+
+    def _assert_decoded(self, lines, spectra):
+        self.assertEqual(lines[0], "Spectrum saved at 25\u00b0C\n")
+        self.assertEqual(spectra[0].get_name(), "sample 45\u00b0")
+        np.testing.assert_allclose(spectra[0].get_spectrum(), [0.1, 0.2])
+
+    def test_utf8(self):
+        self._assert_decoded(*self._import(self.TEXT.encode("utf-8")))
+
+    def test_cp1252(self):
+        data = self.TEXT.encode("cp1252")
+        self.assertIn(b"\xb0", data)
+        self._assert_decoded(*self._import(data))
+
+    def test_utf8_byte_order_mark_is_removed(self):
+        lines, spectra = self._import(("Wavelength\tA\n350\t0.1\n").encode("utf-8-sig"))
+        self.assertEqual(lines[0], "Wavelength\tA\n")
+        self.assertEqual(spectra[0].get_name(), "A")
+
+    def test_neither_utf8_nor_cp1252_is_an_error(self):
+        with self.assertRaises(UnicodeDecodeError):
+            self._import(b"Wavelength\tA\x81\n350\t0.1\n")
 
 
 if __name__ == "__main__":
