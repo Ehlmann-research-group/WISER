@@ -72,6 +72,8 @@ class ContextPane(RasterPane):
     raster-view whose dataset links to the one it shows, mapped onto it.
     """
 
+    _shows_hover_highlight = False
+
     def __init__(self, app_state, main_view_linked: Callable[[], bool], parent=None):
         super().__init__(app_state=app_state, parent=parent, size_hint=QSize(200, 200))
         self._main_view_linked = main_view_linked

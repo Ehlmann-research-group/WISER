@@ -796,6 +796,40 @@ def navigation():
     s.close()
 
 
+def hover_main_view(s: Shoot, raster_xy) -> None:
+    """Move the mouse, with no button held, over raster pixel *raster_xy* of the main view."""
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+
+    rv = s.rv()
+    scale = rv.get_scale()
+    pos = QPointF((raster_xy[0] + 0.5) * scale, (raster_xy[1] + 0.5) * scale)
+    event = QMouseEvent(QEvent.MouseMove, pos, pos, Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+    rv._image_widget.mouseMoveEvent(event)
+
+
+@scene("pixel_cursor")
+def pixel_cursor():
+    """Navigation Basics: the Row and column pixel cursor on a selected pixel, with the mouse over another."""
+    s = Shoot()
+    s.open(CAMPUS)
+    s.state.set_config("raster.pixel_cursor_type", "ROW_COLUMN")
+    s.fit()
+    # Show the window before the panes toggle and before the grab, so the Zoom
+    # pane takes its initial zoom (see the navigation scene).
+    s.win.show()
+    s.soft_pump()
+    s.show_all_panes()
+    s.fit()
+    s.tm.click_raster_coord_main_view_rv((0, 0), (60, 60))
+    s.pump()
+    s.win.show()
+    s.soft_pump()
+    hover_main_view(s, (95, 100))
+    s.shot("nav_row_column")
+    s.close()
+
+
 # --------------------------------------------------------------------------
 # Getting Started tutorials (bundled fixtures)
 # --------------------------------------------------------------------------
