@@ -132,6 +132,25 @@ If you click a panel showing a different image, the Context and Zoom panes
 switch to that image. Clicking in the Context pane only moves the main window;
 it does not plot a spectrum.
 
+### Stepping with the arrow keys
+
+After clicking a pixel, press the **arrow keys** to move the pixel cursor one
+pixel at a time: left, right, up or down. Each press does exactly what clicking
+the neighbouring pixel would: the Zoom pane, the Spectrum Plot, the status bar
+and, with linked views, the other panels all follow. This is the quick way to
+step through neighbouring pixels while collecting spectra.
+
+- The keys act on the image you last clicked, in the main window or the Zoom
+  pane. If you have since clicked a text box or another control, click the image
+  again first.
+- The cursor stops at the edge of the image.
+- When the cursor steps out of view, the pane scrolls to centre it.
+- Only the plain arrow keys move the cursor; with Shift, Ctrl, Cmd or Alt held
+  they do nothing. To pan, use the scroll wheel, the scroll bars or a
+  middle-button drag (see [Panning](#panning-moving-around)).
+- The arrow keys do nothing in the Context pane, and nothing before a pixel has
+  been clicked.
+
 ---
 
 ## Split main window
