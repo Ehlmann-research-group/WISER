@@ -208,7 +208,7 @@ Troubleshooting
 **Windows will not run the installer.**
    If the **Windows protected your PC** window has no **Run anyway** button
    after you click **More info**, your computer's administrator has blocked
-   unrecognized apps; ask them, or your instructor, for help.
+   unrecognized apps; ask them for help.
 
 **Something else went wrong.**
    Report it through the `WISER feedback form <https://forms.gle/eqkdnv9b2ogEUbPp6>`_
