@@ -33,10 +33,11 @@ Above the table, WISER reports the **result type and size**, for example
 An expression that uses only spectra and numbers is computed as soon as you
 click **OK**, and a spectrum result becomes the active spectrum. An expression
 with an image or image-band variable runs in the background: the status bar
-says it is running until it finishes, fails or is cancelled, and the
-**Activity Monitor** (the button at the right of the status bar) shows its
-progress and a **cancel** button. Either way, an
-error during the run is listed in the Activity Monitor.
+says it is running until it finishes or fails, and the **Activity Monitor**
+(the button at the right of the status bar) shows its progress. A running
+expression cannot be cancelled: its cancel button in the Activity Monitor is
+disabled. Either way, an error during the run is listed in the Activity
+Monitor.
 
 **Toggle Help** opens a reference panel listing every operator, beside the
 expression you are writing.
@@ -196,7 +197,9 @@ folder**.
 4. Choose whether results are **loaded into WISER** as well as written to disk.
    For a large batch you usually do not want a hundred datasets open.
 5. **Create batch job**, then start it. Jobs run with progress bars and can be
-   canceled; per-file errors are collected and shown by **View errors**.
+   canceled; per-file errors are collected and shown by **View errors**. If a
+   whole job fails, its progress bar shows **Failed**, the error is listed
+   under **View errors**, and the job can be started again.
 
 Variables can be mixed: bind one to a batch folder and another to a single
 fixed dataset, for example to ratio every scene in a folder against one
