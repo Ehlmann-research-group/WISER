@@ -92,7 +92,7 @@ your processor: ``x86_64`` means ``x64``, ``aarch64`` means ``arm64``.
 Do not download **Source code (zip)** or **Source code (tar.gz)**; those are
 the source tree, not an installer.
 
-.. note:: Screenshot to add: the Assets list of the class release, with the
+.. note:: Screenshot to add: the Assets list of the latest release, with the
    macOS arm64, macOS x64 and Windows files marked and numbered to match the
    table above.
 
@@ -172,7 +172,7 @@ The dialog shows ``Version:`` followed by the release number. Linux builds
 before 3.1.0 have no About entry on the Help menu; for those, the version is in
 the name of the file you downloaded.
 
-.. note:: Screenshot to add: the About WISER dialog showing the class release
+.. note:: Screenshot to add: the About WISER dialog showing the release
    version.
 
 If an earlier version of WISER is installed:
