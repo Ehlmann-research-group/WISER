@@ -128,3 +128,19 @@ def test_smoke_exits_1_when_event_loop_ends_before_main_window_closes(tmp_path):
     assert result.returncode == 1
     assert "Smoke check failed: the event loop ended before the main window closed." in result.stderr
     assert PASS_MARKER not in result.stdout
+
+
+def test_smoke_exits_1_when_main_window_refuses_to_close(tmp_path):
+    inject = _stand_in_app_module(
+        """
+        def __init__(self, **kwargs):
+            super().__init__()
+
+        def closeEvent(self, event):
+            event.ignore()
+        """
+    )
+    result = _run_smoke(tmp_path, inject)
+    assert result.returncode == 1
+    assert "Smoke check failed: the main window refused to close." in result.stderr
+    assert PASS_MARKER not in result.stdout
