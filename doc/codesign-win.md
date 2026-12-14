@@ -231,7 +231,9 @@ signtool verify /pa /v WISER-<ver>-windows-x64-setup.exe
 ```
 
 The output must list a timestamp ("The signature is timestamped: ..."). An
-installer without one stops verifying when the certificate expires.
+installer without one stops verifying when the certificate expires. Check the
+uninstaller the same way: `Uninstall WISER-<ver>.exe` in the folder WISER
+installs to.
 
 Both signing commands reference the single `SIGN_TOOL` define, so updating that
 one line (see [Configuring the Signtool Path](#configuring-signtool)) is enough
