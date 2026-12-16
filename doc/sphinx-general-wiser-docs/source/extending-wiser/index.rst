@@ -156,7 +156,7 @@ the WISER runtime logs. Log locations by platform:
 WISER provides a ``@log_exceptions`` decorator that automatically logs any
 exception raised inside a decorated plugin method:
 
-.. autodecorator:: wiser.plugins.log_exceptions
+.. autodoc2-object:: wiser.plugins.decorators.log_exceptions
 
 .. toctree::
    :hidden:

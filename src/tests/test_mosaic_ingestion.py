@@ -271,7 +271,7 @@ def test_stretch_bounds_excludes_nodata():
         # were broken, it would drag the bounds far from the flat fill value.
         path = _make_georeffed_tiff(d, nodata=-9999, bands=1, collar=8, size=64)
         build_overviews(path)
-        bounds = compute_stretch_bounds(path, _valid_fake(bands=1))
+        bounds = compute_stretch_bounds(path)
 
     assert 0 in bounds
     lo, hi = bounds[0]
@@ -294,7 +294,7 @@ def test_stretch_bounds_reflects_value_spread():
         ds.FlushCache()
         ds = None
         build_overviews(path)
-        bounds = compute_stretch_bounds(path, _valid_fake(bands=1))
+        bounds = compute_stretch_bounds(path)
 
     lo, hi = bounds[0]
     assert 0.0 <= lo < hi <= 1000.0
@@ -310,7 +310,7 @@ def test_stretch_bounds_all_nodata_band_is_omitted():
         ds.GetRasterBand(1).WriteArray(np.full((16, 16), -9999, dtype=np.float32))
         ds.FlushCache()
         ds = None
-        bounds = compute_stretch_bounds(path, _valid_fake(bands=1))
+        bounds = compute_stretch_bounds(path)
 
     assert bounds == {}
 
@@ -320,7 +320,7 @@ def test_stretch_bounds_falls_back_without_overviews():
         path = _make_georeffed_tiff(d, nodata=-9999, bands=1, collar=2, size=16)
         # No build_overviews() call: exercises the GetOverviewCount() == 0 fallback
         # to a full-resolution read.
-        bounds = compute_stretch_bounds(path, _valid_fake(bands=1))
+        bounds = compute_stretch_bounds(path)
 
     assert 0 in bounds
     lo, hi = bounds[0]
@@ -328,12 +328,41 @@ def test_stretch_bounds_falls_back_without_overviews():
     assert hi == pytest.approx(7.0)
 
 
+def test_stretch_bounds_keyed_by_artifact_band():
+    """
+    Issue #946: bounds cover every artifact band, keyed 0..N-1 in the artifact's band
+    order (the keys ``render_scene_argb`` looks up), each the 2-98 percentiles of that
+    band. Previously they were keyed by the dataset's default display bands clamped to
+    the artifact's band count, so (50, 30, 20) yielded only key 2.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "rgb.tif")
+        size = 32
+        ds = gdal.GetDriverByName("GTiff").Create(path, size, size, 3, gdal.GDT_Float32)
+        ds.SetGeoTransform(list(_GOOD_GEO_TRANSFORM))
+        ds.SetProjection(_utm_wkt())
+        rng = np.random.default_rng(946)
+        arrays = [
+            rng.uniform(100.0 * (i + 1), 100.0 * (i + 2), (size, size)).astype(np.float32) for i in range(3)
+        ]
+        for i, arr in enumerate(arrays):
+            ds.GetRasterBand(i + 1).WriteArray(arr)
+        ds.FlushCache()
+        ds = None
+        bounds = compute_stretch_bounds(path)
+
+    assert sorted(bounds) == [0, 1, 2]
+    for i, arr in enumerate(arrays):
+        expected = (np.percentile(arr.astype(np.float64), 2), np.percentile(arr.astype(np.float64), 98))
+        assert bounds[i] == pytest.approx(expected)
+
+
 def test_stretch_bounds_reports_progress():
     rec = _Recorder()
     with tempfile.TemporaryDirectory() as d:
         path = _make_georeffed_tiff(d, nodata=-9999, bands=3, collar=0, size=32)
         build_overviews(path)
-        compute_stretch_bounds(path, _valid_fake(bands=3), progress=ProgressReporter(sink=rec))
+        compute_stretch_bounds(path, progress=ProgressReporter(sink=rec))
     _assert_monotonic_to_one(rec.fractions)
 
 

@@ -271,7 +271,7 @@ sequenceDiagram
         Sched->>Ingest: run on scheduler thread
         Ingest->>Mat: build_display_source(dataset, snapshot.display_bands) → display-only GeoTIFF
         Ingest->>Ingest: build_overviews(gdal_path)
-        Ingest->>Ingest: compute_stretch_bounds(gdal_path, dataset)
+        Ingest->>Ingest: compute_stretch_bounds(gdal_path)
         Ingest->>Ingest: compute_footprint_wkt(gdal_path)
         Ingest-->>Sched: MosaicScene(dataset, gdal_path, footprint_wkt, has_overviews=True, stretch_bounds)
         Sched-->>Pane: on_success(scene) [GUI thread]
@@ -348,9 +348,11 @@ cost.
 
 ### Stretch bounds (`compute_stretch_bounds`, `mosaic_ingestion.py`)
 
-Computes stable, extent-independent 2-98 percentile contrast-stretch bounds per
-display band (issue #675), stored on `MosaicScene.stretch_bounds` (source band index
-→ `(lo, hi)`). Runs right after overviews, since it samples one: reads the
+Computes stable, extent-independent 2-98 percentile contrast-stretch bounds for every
+band of the display-only artifact (issue #675), stored on `MosaicScene.stretch_bounds`
+(artifact band index, 0-based in the artifact's R, G, B order → `(lo, hi)`). These are
+the keys `render_scene_argb` looks up; the dataset's source band indices play no part
+(issue #946). Runs right after overviews, since it samples one: reads the
 level-4 internal overview (falling back to the coarsest available, or the full band
 if no overviews exist) rather than the full-resolution data, so a whole-scene
 percentile pass stays cheap regardless of the source's size — level 4 rather than the
@@ -764,7 +766,8 @@ background thread; the view wraps the array into a `QImage` on the GUI thread.
 > land in the current warp output — so zooming in fed a smaller, different pixel
 > population into the percentile on every paint, and a scene's on-screen contrast
 > visibly drifted as the user zoomed, even though nothing about the data changed.
-> `render_scene_argb` now looks up `scene.stretch_bounds[band_idx]` — precomputed once
+> `render_scene_argb` now looks up `scene.stretch_bounds[band_idx]` — `band_idx` being the
+> artifact band (0..N-1 in R, G, B order), precomputed once
 > at ingest by
 > [`compute_stretch_bounds`](#stretch-bounds-compute_stretch_bounds-mosaic_ingestionpy)
 > from a whole-scene overview sample — and stretches every render against those fixed
