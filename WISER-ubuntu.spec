@@ -67,6 +67,11 @@ existing_binaries = [
 sqlite_libs = glob.glob(os.path.join(conda_env_prefix, "lib", "libsqlite3.so*"))
 existing_binaries += [(p, ".") for p in sqlite_libs]
 
+# The build image's system OpenSSL (3.0 on Debian 12) shares these sonames, and
+# the env's libcurl needs OPENSSL_3.2.0; listing the env copies makes them win.
+ssl_libs = [os.path.join(conda_env_prefix, "lib", n) for n in ("libssl.so.3", "libcrypto.so.3")]
+existing_binaries += [(p, ".") for p in ssl_libs]
+
 # FIRST PASS: build Analysis to discover top-level modules
 temp_a = Analysis(
     ["src/wiser/__main__.py"],
