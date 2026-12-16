@@ -541,7 +541,8 @@ are used when blank):</p>
 <code class="docutils literal notranslate"><span class="pre">manual</span></code> (pick your own starting spectra; this hides the seed/initializations
 fields since the start is fixed).</p></li>
 <li><p><strong>Number of Initializations</strong> — how many times to re-run with different
-starts, keeping the best.</p></li>
+starts, keeping the best. Left blank, <code class="docutils literal notranslate"><span class="pre">k-means++</span></code> runs once and <code class="docutils literal notranslate"><span class="pre">random</span></code>
+runs 10 times; type 10 to run <code class="docutils literal notranslate"><span class="pre">k-means++</span></code> 10 times as earlier versions did.</p></li>
 <li><p><strong>Max Iterations</strong> — iteration cap per run.</p></li>
 <li><p><strong>Convergence Tolerance</strong> — stop once centroids move less than this.</p></li>
 <li><p><strong>Random Seed</strong> — fix for reproducible results.</p></li>
