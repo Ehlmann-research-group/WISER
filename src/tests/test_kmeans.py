@@ -535,7 +535,7 @@ class TestKMeansSemanticTaskParameters(unittest.TestCase):
         ref = SklearnKMeans(
             n_clusters=_K,
             init="k-means++",
-            n_init=10,
+            n_init="auto",
             max_iter=300,
             tol=1e-4,
             random_state=_SEED,
@@ -554,6 +554,49 @@ class TestKMeansSemanticTaskParameters(unittest.TestCase):
         params = self._make_params(dataset, algorithm=KMeansAlgorithm.ELKAN)
         labels_ds, centroids = self._submit_task(dataset, params)
         self._assert_output(dataset, labels_ds, centroids)
+
+
+class _SklearnCalled(Exception):
+    pass
+
+
+@pytest.mark.parametrize(
+    ("init_method", "num_inits", "expected_n_init"),
+    [
+        (KMeansInitMethod.KMEANS_PLUS_PLUS, None, "auto"),
+        (KMeansInitMethod.RANDOM, None, "auto"),
+        (KMeansInitMethod.KMEANS_PLUS_PLUS, 10, 10),
+        (KMeansInitMethod.RANDOM, 4, 4),
+    ],
+)
+def test_run_kmeans_passes_n_init_to_sklearn(init_method, num_inits, expected_n_init):
+    """A blank Number of Initializations maps to sklearn's n_init='auto'; a typed value passes through."""
+    from wiser.gui import kmeans as kmeans_module
+
+    rng = np.random.default_rng(0)
+    image = rng.random((4, 4, 3), dtype=np.float32)
+    client = mock.Mock()
+    client.read_data.return_value = (image, mock.Mock(bad_bands=None, nodata=None))
+    params = KMeansParameters(
+        dataset_id=1,
+        k=2,
+        init_method=init_method,
+        num_inits=num_inits,
+        max_iter=None,
+        tol=None,
+        seed=None,
+        algorithm=KMeansAlgorithm.LLOYD,
+    )
+    sklearn_ctor = mock.Mock(side_effect=_SklearnCalled)
+    with (
+        mock.patch.object(kmeans_module, "get_process_storage_client", return_value=client),
+        mock.patch.object(kmeans_module, "SklearnKMeans", sklearn_ctor),
+        pytest.raises(_SklearnCalled),
+    ):
+        kmeans_module._run_kmeans(mock.Mock(), mock.Mock(), mock.Mock(), mock.Mock(), params)
+
+    assert sklearn_ctor.call_args.kwargs["n_init"] == expected_n_init
+    assert sklearn_ctor.call_args.kwargs["init"] == init_method.value
 
 
 class TestKMeansNanResistance(unittest.TestCase):

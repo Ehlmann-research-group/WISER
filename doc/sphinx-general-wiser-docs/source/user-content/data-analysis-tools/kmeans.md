@@ -48,7 +48,8 @@ are used when blank):
   `manual` (pick your own starting spectra; this hides the seed/initializations
   fields since the start is fixed).
 - **Number of Initializations** — how many times to re-run with different
-  starts, keeping the best.
+  starts, keeping the best. Left blank, `k-means++` runs once and `random`
+  runs 10 times; type 10 to run `k-means++` 10 times as earlier versions did.
 - **Max Iterations** — iteration cap per run.
 - **Convergence Tolerance** — stop once centroids move less than this.
 - **Random Seed** — fix for reproducible results.
