@@ -111,7 +111,7 @@ Here is what each part does:
     compiler's `-D`. `$(APP_VERSION)` is computed by the `Makefile` by running
     `python src/wiser/version.py`, so the version is never hard-coded. The
     script uses `WISER_VERSION` to name the install directory, the registry
-    keys, and the output file (e.g. `Install-WISER-1.4b1.exe`). The script
+    keys, and the output file (e.g. `WISER-3.1.0-windows-x64-setup.exe`). The script
     deliberately `!error`s out if this symbol is not provided.
 
 *   **`/DSHA1_THUMBPRINT=$(SHA1_THUMBPRINT)`** — defines the `SHA1_THUMBPRINT`
@@ -201,12 +201,12 @@ script uses the
     `${SIGN_TOOL}` to code-sign the just-created uninstaller:
 
     ```
-    "${SIGN_TOOL}" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /t http://timestamp.sectigo.com "%TEMP%\Uninstall WISER-<ver>.exe"
+    "${SIGN_TOOL}" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256 "%TEMP%\Uninstall WISER-<ver>.exe"
     ```
 
 3.  **Build the real installer.** The outer pass continues, packaging the
     frozen `dist\WISER` tree, the icon, and the now-signed uninstaller into the
-    final `Install-WISER-<ver>.exe`.
+    final `WISER-<ver>-windows-x64-setup.exe`.
 
 4.  **Sign the installer.** The `!finalize` directive runs after the installer
     is written and signs it the same way (`%1` is the installer filename that
@@ -218,9 +218,22 @@ The signing commands themselves are straightforward:
     from the Windows Certificate Store (populated by the USB token's
     middleware).
 *   **`/fd SHA256`** sets the file digest algorithm to SHA-256.
-*   **`/t http://timestamp.sectigo.com`** adds a trusted timestamp so the
-    signature stays valid even after the signing certificate eventually
-    expires.
+*   **`/tr http://timestamp.sectigo.com /td SHA256`** requests an RFC 3161
+    timestamp from Sectigo's timestamp server, with a SHA-256 digest, so the
+    signature stays valid after the signing certificate expires. `/td` must
+    follow `/tr`; signtool otherwise requests a SHA-1 timestamp.
+
+After signing, check the installer for the timestamp countersignature, using
+the full `signtool.exe` path (see [Configuring the Signtool Path](#configuring-signtool)):
+
+```
+signtool verify /pa /v WISER-<ver>-windows-x64-setup.exe
+```
+
+The output must list a timestamp ("The signature is timestamped: ..."). An
+installer without one stops verifying when the certificate expires. Check the
+uninstaller the same way: `Uninstall WISER-<ver>.exe` in the folder WISER
+installs to.
 
 Both signing commands reference the single `SIGN_TOOL` define, so updating that
 one line (see [Configuring the Signtool Path](#configuring-signtool)) is enough

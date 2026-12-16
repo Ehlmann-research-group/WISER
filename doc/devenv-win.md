@@ -111,7 +111,7 @@ environment has this, be warned.
 Code signing currently occurs in the file _/install-win/win-install.nsi_. We codesign both WISER's installer and uninstaller. Here is the codesign command we use in that script:
 
 ```
-'"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /t http://timestamp.sectigo.com "%1"'
+'"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256 "%1"'
 ```
 
-Where %1 is replaced by `Install-WISER-1.4b1.exe` in the install script.
+Where %1 is replaced by `WISER-3.1.0-windows-x64-setup.exe` in the install script.
