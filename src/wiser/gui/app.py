@@ -391,7 +391,7 @@ class DataVisualizerApp(QMainWindow):
 
         self._file_menu.addSeparator()
 
-        if system_name == "Windows":
+        if system_name != "Darwin":
             act = self._file_menu.addAction(self.tr("Settings..."))
             act.setMenuRole(QAction.PreferencesRole)
             act.triggered.connect(self.show_preferences)
@@ -1020,7 +1020,7 @@ class DataVisualizerApp(QMainWindow):
         supported_formats = [
             (
                 self.tr(
-                    "All supported files (*.img *.hdr *.dat *.tiff *.tif *.tfw *.nc *.sli, "
+                    "All supported files (*.img *.hdr *.dat *.tiff *.tif *.tfw *.nc *.sli "
                     "*.JP2 *.PDS *.lbl *.xml *.asc *.fits)"
                 ),
                 None,
