@@ -679,8 +679,9 @@ pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"(devic
 <span id="cicd"></span><h3>CI/CD<a class="headerlink" href="#ci-cd" title="Link to this heading">#</a></h3>
 <p>CI runs <code class="docutils literal notranslate"><span class="pre">pytest</span> <span class="pre">.</span></code> from <code class="docutils literal notranslate"><span class="pre">src/tests</span></code> on Linux GitHub runners on every PR and
 push to <code class="docutils literal notranslate"><span class="pre">main</span></code>.</p>
-<p>CD runs WISER in <code class="docutils literal notranslate"><span class="pre">--test_mode</span></code>, which re-runs the test suite against the
-bundled distribution:</p>
+<p>CD runs each frozen build with <code class="docutils literal notranslate"><span class="pre">--smoke</span></code>, which starts WISER, constructs the
+main window and exits (see <code class="docutils literal notranslate"><span class="pre">ci-cd-and-releases.md</span></code>). Before signing, the test
+suite is re-run against the bundled distribution with <code class="docutils literal notranslate"><span class="pre">--test_mode</span></code>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./WISER_Bin<span class="w"> </span>--test_mode
 </pre></div>
 </div>

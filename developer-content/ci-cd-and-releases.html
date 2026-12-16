@@ -607,11 +607,12 @@ infeasible for developers to run on each push to a pull
 request. We need to look into a way to speed up our builds
 (&lt;10 minutes would be good).</p>
 <p>The deployment code is in the GitHub Actions workflow <code class="docutils literal notranslate"><span class="pre">prod-deploy.yml</span></code>. It builds WISER on every
-platform (Windows, macOS arm/intel, and the six Linux distro/arch targets). The Linux legs
-run the full <code class="docutils literal notranslate"><span class="pre">--test_mode</span></code> suite inside each distributable (a hard gate — a failing suite
-produces no tarball); Windows and macOS run a fast <code class="docutils literal notranslate"><span class="pre">--smoke</span></code> launch check in CI and the full
-<code class="docutils literal notranslate"><span class="pre">--test_mode</span></code> locally. Running these checks ensures WISER actually starts up and that core
-functionality was packaged correctly.</p>
+platform (Windows, macOS arm/intel, and the six Linux distro/arch targets), then runs the
+<code class="docutils literal notranslate"><span class="pre">--smoke</span></code> launch check against each frozen build: Windows and macOS on the runner’s desktop,
+Linux in-container under Xvfb via <code class="docutils literal notranslate"><span class="pre">install-linux/run_smoke.sh</span></code> (a Linux leg that fails it
+produces no tarball). The full <code class="docutils literal notranslate"><span class="pre">--test_mode</span></code> suite is run locally against the Windows and
+macOS builds before signing. Running these checks ensures WISER actually starts up and that
+core functionality was packaged correctly.</p>
 <p>It is important to note that these build artifacts still
 need some more work done to them in order to become our
 distributables. The Windows artifact needs to be code-signed
@@ -619,20 +620,25 @@ then packaged into an installer. The MacOS artifacts
 need to be packaged into a .dmg and code-signed.</p>
 <section id="production-testing">
 <h3>“Production” Testing<a class="headerlink" href="#production-testing" title="Link to this heading">#</a></h3>
-<p>Currently, we test on our distributables in the github
-runners by running WISER with the <code class="docutils literal notranslate"><span class="pre">--test_mode</span></code> flag. We
-do this because we want to make sure everything in our
+<p>The GitHub runners check each distributable with the <code class="docutils literal notranslate"><span class="pre">--smoke</span></code> launch check described
+below; the full <code class="docutils literal notranslate"><span class="pre">--test_mode</span></code> suite is run against a distributable locally. We
+run tests on the distributables because we want to make sure everything in our
 distributables was packaged up correctly. For example, to
 test that JP2OpenJPEG.dll was properly packaged into the
 build, we would have a test that would try opening up a very
 small JP2 file that we can run with a command like <code class="docutils literal notranslate"><span class="pre">./WISER_Bin</span> <span class="pre">--mode</span> <span class="pre">test</span></code>. So you can see how it is important
 to run tests on the build artifact.</p>
-<p>Note that “smoke test” means two different things in our pipeline. The <strong>Linux</strong> builds run
-the full <code class="docutils literal notranslate"><span class="pre">--test_mode</span></code> suite in-container via <code class="docutils literal notranslate"><span class="pre">install-linux/run_smoke.sh</span></code> (despite the
-name) — a failing suite fails the build and no tarball is produced. <strong>Windows/macOS</strong> run
-only a lightweight <code class="docutils literal notranslate"><span class="pre">--smoke</span></code> launch check in CI (start Qt, show the splash, exit) and rely
-on the full <code class="docutils literal notranslate"><span class="pre">--test_mode</span></code> being run locally before signing. Don’t “standardize” the Linux
-path onto <code class="docutils literal notranslate"><span class="pre">--smoke</span></code> — that would silently drop the Linux test gate.</p>
+<p><code class="docutils literal notranslate"><span class="pre">--smoke</span></code> runs the real startup path and then exits: it starts Qt, shows the splash,
+imports the GUI (GDAL, NumPy, matplotlib, numba and the rest of <code class="docutils literal notranslate"><span class="pre">wiser.gui.app</span></code>), constructs
+and shows the main window, processes events for about a second, closes the window and exits
+0. A failed GUI import, an exception while constructing the main window, any unhandled
+exception in a Qt slot or event handler, an event loop that ends before the main window
+closes, or a hard crash exits non-zero and fails the CI step; a hung run fails at the step’s
+5-minute timeout (300 s in <code class="docutils literal notranslate"><span class="pre">run_smoke.sh</span></code> for Linux). It skips the first-run bug-reporting dialog, which is modal. On headless Linux with no
+<code class="docutils literal notranslate"><span class="pre">DISPLAY</span></code> it uses Qt’s <code class="docutils literal notranslate"><span class="pre">offscreen</span></code> platform; everywhere else it uses the native platform.
+<code class="docutils literal notranslate"><span class="pre">--smoke</span></code> does not open data or run band math, so it is a launch gate, not a substitute for
+the full <code class="docutils literal notranslate"><span class="pre">--test_mode</span></code> run before signing. <code class="docutils literal notranslate"><span class="pre">src/tests/test_smoke_launch.py</span></code> runs the same
+path from source.</p>
 <p>We want to build these
 artifacts and run these tests on <code class="docutils literal notranslate"><span class="pre">main</span></code> and <code class="docutils literal notranslate"><span class="pre">rel/**</span></code> banches
 because these branches are meant to contain very stable
@@ -776,8 +782,8 @@ confirming the <code class="docutils literal notranslate"><span class="pre">FEAT
 </li>
 <li><p><strong>Build and test</strong> — run <strong>Build and Smoke Test WISER</strong> (<code class="docutils literal notranslate"><span class="pre">prod-deploy.yml</span></code>) via
 <code class="docutils literal notranslate"><span class="pre">workflow_dispatch</span></code> on the commit you intend to release. Every platform builds; each
-Linux distro runs the full <code class="docutils literal notranslate"><span class="pre">--test_mode</span></code> suite in-container (a leg only produces a
-tarball if its tests pass), and Windows/macOS run a <code class="docutils literal notranslate"><span class="pre">--smoke</span></code> launch check. Note the
+build runs the <code class="docutils literal notranslate"><span class="pre">--smoke</span></code> launch check, which constructs the main window (a Linux leg
+only produces a tarball if it passes). Note the
 <strong>run ID</strong> — you will promote this exact run.</p></li>
 <li><p><strong>Verify locally</strong> — download the Linux tarballs from the run and test if needed. Build,
 <code class="docutils literal notranslate"><span class="pre">--test_mode</span></code>, code-sign, and clean-install-test the Windows/macOS installers locally

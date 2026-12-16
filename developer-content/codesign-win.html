@@ -604,7 +604,7 @@ inside the script. The <code class="docutils literal notranslate"><span class="p
 compiler’s <code class="docutils literal notranslate"><span class="pre">-D</span></code>. <code class="docutils literal notranslate"><span class="pre">$(APP_VERSION)</span></code> is computed by the <code class="docutils literal notranslate"><span class="pre">Makefile</span></code> by running
 <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">src/wiser/version.py</span></code>, so the version is never hard-coded. The
 script uses <code class="docutils literal notranslate"><span class="pre">WISER_VERSION</span></code> to name the install directory, the registry
-keys, and the output file (e.g. <code class="docutils literal notranslate"><span class="pre">Install-WISER-1.4b1.exe</span></code>). The script
+keys, and the output file (e.g. <code class="docutils literal notranslate"><span class="pre">WISER-3.1.0-windows-x64-setup.exe</span></code>). The script
 deliberately <code class="docutils literal notranslate"><span class="pre">!error</span></code>s out if this symbol is not provided.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">/DSHA1_THUMBPRINT=$(SHA1_THUMBPRINT)</span></code></strong> — defines the <code class="docutils literal notranslate"><span class="pre">SHA1_THUMBPRINT</span></code>
 symbol: the SHA-1 thumbprint of your code-signing certificate.
@@ -678,13 +678,13 @@ binary out to <code class="docutils literal notranslate"><span class="pre">%TEMP
 installer, which drops a standalone <code class="docutils literal notranslate"><span class="pre">Uninstall</span> <span class="pre">WISER-&lt;ver&gt;.exe</span></code>.</p></li>
 <li><p><strong>Sign the uninstaller.</strong> Back in the outer pass, the script calls
 <code class="docutils literal notranslate"><span class="pre">${SIGN_TOOL}</span></code> to code-sign the just-created uninstaller:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="s2">"$</span><span class="si">{SIGN_TOOL}</span><span class="s2">"</span> <span class="n">sign</span> <span class="o">/</span><span class="n">sha1</span> <span class="s2">"$</span><span class="si">{SHA1_THUMBPRINT}</span><span class="s2">"</span> <span class="o">/</span><span class="n">fd</span> <span class="n">SHA256</span> <span class="o">/</span><span class="n">t</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="n">timestamp</span><span class="o">.</span><span class="n">sectigo</span><span class="o">.</span><span class="n">com</span> <span class="s2">"%TEMP%\Uninstall WISER-&lt;ver&gt;.exe"</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="s2">"$</span><span class="si">{SIGN_TOOL}</span><span class="s2">"</span> <span class="n">sign</span> <span class="o">/</span><span class="n">sha1</span> <span class="s2">"$</span><span class="si">{SHA1_THUMBPRINT}</span><span class="s2">"</span> <span class="o">/</span><span class="n">fd</span> <span class="n">SHA256</span> <span class="o">/</span><span class="n">tr</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="n">timestamp</span><span class="o">.</span><span class="n">sectigo</span><span class="o">.</span><span class="n">com</span> <span class="o">/</span><span class="n">td</span> <span class="n">SHA256</span> <span class="s2">"%TEMP%\Uninstall WISER-&lt;ver&gt;.exe"</span>
 </pre></div>
 </div>
 </li>
 <li><p><strong>Build the real installer.</strong> The outer pass continues, packaging the
 frozen <code class="docutils literal notranslate"><span class="pre">dist\WISER</span></code> tree, the icon, and the now-signed uninstaller into the
-final <code class="docutils literal notranslate"><span class="pre">Install-WISER-&lt;ver&gt;.exe</span></code>.</p></li>
+final <code class="docutils literal notranslate"><span class="pre">WISER-&lt;ver&gt;-windows-x64-setup.exe</span></code>.</p></li>
 <li><p><strong>Sign the installer.</strong> The <code class="docutils literal notranslate"><span class="pre">!finalize</span></code> directive runs after the installer
 is written and signs it the same way (<code class="docutils literal notranslate"><span class="pre">%1</span></code> is the installer filename that
 NSIS just produced).</p></li>
@@ -695,10 +695,20 @@ NSIS just produced).</p></li>
 from the Windows Certificate Store (populated by the USB token’s
 middleware).</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">/fd</span> <span class="pre">SHA256</span></code></strong> sets the file digest algorithm to SHA-256.</p></li>
-<li><p><strong><code class="docutils literal notranslate"><span class="pre">/t</span> <span class="pre">http://timestamp.sectigo.com</span></code></strong> adds a trusted timestamp so the
-signature stays valid even after the signing certificate eventually
-expires.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">/tr</span> <span class="pre">http://timestamp.sectigo.com</span> <span class="pre">/td</span> <span class="pre">SHA256</span></code></strong> requests an RFC 3161
+timestamp from Sectigo’s timestamp server, with a SHA-256 digest, so the
+signature stays valid after the signing certificate expires. <code class="docutils literal notranslate"><span class="pre">/td</span></code> must
+follow <code class="docutils literal notranslate"><span class="pre">/tr</span></code>; signtool otherwise requests a SHA-1 timestamp.</p></li>
 </ul>
+<p>After signing, check the installer for the timestamp countersignature, using
+the full <code class="docutils literal notranslate"><span class="pre">signtool.exe</span></code> path (see <a class="reference internal" href="#configuring-signtool">Configuring the Signtool Path</a>):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">signtool</span> <span class="n">verify</span> <span class="o">/</span><span class="n">pa</span> <span class="o">/</span><span class="n">v</span> <span class="n">WISER</span><span class="o">-&lt;</span><span class="n">ver</span><span class="o">&gt;-</span><span class="n">windows</span><span class="o">-</span><span class="n">x64</span><span class="o">-</span><span class="n">setup</span><span class="o">.</span><span class="n">exe</span>
+</pre></div>
+</div>
+<p>The output must list a timestamp (“The signature is timestamped: …”). An
+installer without one stops verifying when the certificate expires. Check the
+uninstaller the same way: <code class="docutils literal notranslate"><span class="pre">Uninstall</span> <span class="pre">WISER-&lt;ver&gt;.exe</span></code> in the folder WISER
+installs to.</p>
 <p>Both signing commands reference the single <code class="docutils literal notranslate"><span class="pre">SIGN_TOOL</span></code> define, so updating that
 one line (see <a class="reference internal" href="#configuring-signtool">Configuring the Signtool Path</a>) is enough
 to point the whole script at your <code class="docutils literal notranslate"><span class="pre">signtool.exe</span></code>.</p>

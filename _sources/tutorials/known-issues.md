@@ -59,6 +59,10 @@ or **Help ▸ About WISER** on Windows and Linux.
   and the **Activity Monitor** shows its progress. An expression that uses only
   spectra and numbers does not wait and finishes as soon as you click **OK**.
 
+**A running band math expression cannot be cancelled.**
+: The cancel button for band math in the **Activity Monitor** is disabled, so
+  an expression that uses an image runs until it finishes or fails.
+
 **Functions cannot be used on very large cubes.**
 : WISER refuses an expression that calls a function, such as `sin(d)`, when the
   cube is too large to evaluate in one piece, and says so before anything runs
@@ -113,7 +117,8 @@ is where slowdowns are most likely.
 
 Tools that run in the background (band math on images, PCA, MNF, K-means,
 filters) show their progress in the **Activity Monitor**, opened from the button
-at the right of the status bar, and can be cancelled there. How long each takes
+at the right of the status bar. All of them except band math can be cancelled
+there (see [Band math](#band-math)). How long each takes
 on a full granule on a typical laptop has not been measured.
 
 ### Tutorial data

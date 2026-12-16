@@ -491,7 +491,10 @@
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-the-boxes-and-outlines-mean">What the boxes and outlines mean</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#clicking-a-pixel">Clicking a pixel</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#clicking-a-pixel">Clicking a pixel</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stepping-with-the-arrow-keys">Stepping with the arrow keys</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#split-main-window">Split main window</a><ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#linked-views">Linked views</a></li>
 </ul>
@@ -686,7 +689,39 @@ while the Zoom pane is open.</p></li>
 as large as the whole image, the pane it belongs to is showing everything.</p>
 </dd>
 <dt><strong>The pixel cursor</strong> (red by default, <strong>Pixel cursor color</strong>)</dt><dd><p>Marks the pixel you last clicked, the one whose spectrum is in the Spectrum
-Plot. Its shape is set by <strong>Pixel cursor type</strong>.</p>
+Plot. Its shape is set by <strong>Pixel cursor type</strong>:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Pixel cursor type</p></th>
+<th class="head"><p>Draws</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>Crosshair</strong> (the default)</p></td>
+<td><p>A small cross centred on the pixel</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Large crosshair</strong></p></td>
+<td><p>Thin lines through the pixel’s centre across the whole image. Zoomed in, they are narrower than the pixel</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Crosshair with box</strong></p></td>
+<td><p>The small cross, plus a box around the pixel from 400% zoom up</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Row and column</strong></p></td>
+<td><p>Shades the pixel’s whole row and column across the image in a see-through fill of the cursor colour, so the data still shows. Each is one image pixel wide from 100% zoom up, and one screen pixel wide below 100%. The selected pixel, where the two cross, is shaded darker. While the mouse pointer is over the image, the row and column under it are shaded too, much more faintly</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Row and column</strong> marks the image row and column the pixel lies on, for a
+quick check of striping or calibration along them. The arrow keys move it one
+row or column at a time (see
+<a class="reference internal" href="#stepping-with-the-arrow-keys">Stepping with the arrow keys</a>), and the faint
+shading follows the row and column under the pointer, even as the image
+scrolls. The shading appears in the main window and the Zoom pane only.</p>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../_images/nav_row_column.png"><img alt="The WISER window with the Row and column pixel cursor: a see-through red band one image pixel wide runs along the selected pixel's row and column across the main window, a much fainter pair of bands marks the row and column under the mouse pointer lower right, the Zoom pane shows the selected pixel's bands magnified, and the Spectrum Plot shows the spectrum at pixel (60, 60)" src="../_images/nav_row_column.png" style="width: 100%;" />
+</a>
+</figure>
 </dd>
 <dt><strong>The active-panel outline</strong> (your system’s selection colour, often blue)</dt><dd><p>Appears only when the main window is split. It marks the panel the zoom
 buttons, percentage box, <strong>Zoom to fit</strong> and <strong>Zoom to actual size</strong> act on.
@@ -713,6 +748,31 @@ coordinates in the status bar along the bottom.</p></li>
 <p>If you click a panel showing a different image, the Context and Zoom panes
 switch to that image. Clicking in the Context pane only moves the main window;
 it does not plot a spectrum.</p>
+<section id="stepping-with-the-arrow-keys">
+<h3>Stepping with the arrow keys<a class="headerlink" href="#stepping-with-the-arrow-keys" title="Link to this heading">#</a></h3>
+<p>After clicking a pixel, press the <strong>arrow keys</strong> to move the pixel cursor one
+pixel at a time: left, right, up or down. Each press does exactly what clicking
+the neighbouring pixel would: the Zoom pane, the Spectrum Plot, the status bar
+and, with linked views, the other panels all follow. This is the quick way to
+step through neighbouring pixels while collecting spectra.</p>
+<ul class="simple">
+<li><p>The keys act on the image pane you last clicked or dragged in: the main
+window (the panel you clicked, when split) or the Zoom pane. If you have since
+clicked a text box or another control, click the selected pixel again first;
+a click anywhere else on the image selects that pixel instead.</p></li>
+<li><p>Holding an arrow key moves the cursor continuously in the pane you are in.
+The Spectrum Plot, the status bar and the other pane (main window or Zoom
+pane) catch up once you release the key, so a large image does not stall
+while you hold it.</p></li>
+<li><p>The cursor stops at the edge of the image.</p></li>
+<li><p>When the cursor steps out of view, the pane scrolls to centre it.</p></li>
+<li><p>Only the plain arrow keys move the cursor; with Shift, Ctrl, Cmd or Alt held
+they do nothing. To pan, use the scroll wheel, the scroll bars or a
+middle-button drag (see <a class="reference internal" href="#panning-moving-around">Panning</a>).</p></li>
+<li><p>The arrow keys do nothing in the Context pane, and nothing before a pixel has
+been clicked.</p></li>
+</ul>
+</section>
 </section>
 <hr class="docutils" />
 <section id="split-main-window">
@@ -887,7 +947,10 @@ controls to work on a real image.</p>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-the-boxes-and-outlines-mean">What the boxes and outlines mean</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#clicking-a-pixel">Clicking a pixel</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#clicking-a-pixel">Clicking a pixel</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stepping-with-the-arrow-keys">Stepping with the arrow keys</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#split-main-window">Split main window</a><ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#linked-views">Linked views</a></li>
 </ul>

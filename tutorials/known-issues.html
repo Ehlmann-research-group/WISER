@@ -567,6 +567,9 @@ even on a small image. The status bar says when the expression is running,
 and the <strong>Activity Monitor</strong> shows its progress. An expression that uses only
 spectra and numbers does not wait and finishes as soon as you click <strong>OK</strong>.</p>
 </dd>
+<dt><strong>A running band math expression cannot be cancelled.</strong></dt><dd><p>The cancel button for band math in the <strong>Activity Monitor</strong> is disabled, so
+an expression that uses an image runs until it finishes or fails.</p>
+</dd>
 <dt><strong>Functions cannot be used on very large cubes.</strong></dt><dd><p>WISER refuses an expression that calls a function, such as <code class="docutils literal notranslate"><span class="pre">sin(d)</span></code>, when the
 cube is too large to evaluate in one piece, and says so before anything runs
 (#913). Run the expression on a spatial or band subset small enough to fit in
@@ -644,7 +647,8 @@ analysis tools load their inputs into memory, so a full scene on an 8 GB laptop
 is where slowdowns are most likely.</p>
 <p>Tools that run in the background (band math on images, PCA, MNF, K-means,
 filters) show their progress in the <strong>Activity Monitor</strong>, opened from the button
-at the right of the status bar, and can be cancelled there. How long each takes
+at the right of the status bar. All of them except band math can be cancelled
+there (see <a class="reference internal" href="#band-math">Band math</a>). How long each takes
 on a full granule on a typical laptop has not been measured.</p>
 </section>
 <section id="tutorial-data">
