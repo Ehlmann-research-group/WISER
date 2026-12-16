@@ -13,7 +13,7 @@ WISER is supported on macOS (ARM and Intel), Windows 10/11, and Linux.
   tutorials, user manual, developer guide, and plugin API reference
 - **[Tutorials](https://ehlmann-research-group.github.io/WISER/tutorials/index.html)** —
   eight step-by-step walkthroughs on data that ships with this repository
-  (`src/test_utils/`), plus five applied labs on full public datasets
+  (`src/test_utils/`)
 - **[Plugin Repository](https://github.com/Ehlmann-research-group/WISER-Plugin-Repository)** —
   Community-contributed plugins
 
@@ -42,9 +42,11 @@ cd etc
 make install-dev-env        # macOS/Linux
 # On Mac, specify architecture: make install-dev-env ENV=arm (or ENV=intel)
 
-# Activate and run
+# Activate, generate the Qt UI and resource modules, and run
 conda activate wiser-dev
-cd ../src
+cd ..
+make generated
+cd src
 python -m wiser
 ```
 

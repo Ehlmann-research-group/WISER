@@ -188,9 +188,13 @@ bits you ship are the exact bits you tested.
   uploads the tarballs as run artifacts. When you are ready to release,
   `publish-release-assets.yml` attaches the tarballs from that specific run to the release — it verifies the run succeeded and that
   the tag points at the built commit, so nothing is rebuilt at release time.
-- **Windows / macOS** are signed locally with the maintainer's certificates, then uploaded
-  with the canonical name via the sign scripts' `--release-tag <tag>` option (see the
-  Release Process below).
+- **macOS** builds are signed, notarized, and stapled by **Sign macOS release assets**
+  (`sign-macos.yml`) from the build run's unsigned artifacts; given a release tag, it
+  attaches the signed DMGs to that release. The signing credentials live in the `release`
+  environment, so a maintainer approves each run. See [Code Signing on macOS](codesign-mac.md).
+- **Windows** is signed locally with the maintainer's certificate, then uploaded with the
+  canonical name via the sign script's `--release-tag <tag>` option (see the Release
+  Process below).
 
 ### Backup to Nexus
 
@@ -269,9 +273,11 @@ release time, so what ships is exactly what you tested.
    **run ID** — you will promote this exact run.
 
 4. **Verify locally** — download the Linux tarballs from the run and test if needed. Build,
-   `--test_mode`, code-sign, and clean-install-test the Windows/macOS installers locally
-   (CI does not produce the signed installers). See the signing certificate requirements
-   below.
+   `--test_mode`, code-sign, and clean-install-test the Windows installer locally (CI does
+   not produce a signed Windows installer). Run **Sign macOS release assets**
+   (`sign-macos.yml`) with the build **run ID** and no release tag, then download the
+   signed DMGs from that run and clean-install-test them. See the signing certificate
+   requirements below.
 
 5. **Create the release** on the *same commit* you built. Publish it as a **pre-release**
    (see the Pre-release flag section) so it stays out of `…/releases/latest` while you
@@ -283,15 +289,22 @@ release time, so what ships is exactly what you tested.
    checks the run succeeded and that the tag points at the built commit, then attaches the
    six Linux tarballs.
 
-7. **Upload the signed Windows/macOS installers** with `RELEASE_TAG=<tag>` so each is
-   uploaded to the release with its canonical name in one step:
+7. **Attach the signed installers.**
 
-   `make sign-mac LINK=<artifact-url> MAC_DIST_GITHUB_NAME=<artifact-name> RELEASE_TAG=<tag>`
-   or `make sign-windows LINK=<artifact-url> RELEASE_TAG=<tag>`.
+   - **macOS:** run **Sign macOS release assets** (`sign-macos.yml`) with the build
+     **run ID** and the release **tag**, and approve the `release` environment deployment.
+     It signs, notarizes, and staples both architectures by default and attaches the DMGs to the
+     release. `make sign-mac LINK=<artifact-url> MAC_DIST_GITHUB_NAME=<artifact-name>
+     RELEASE_TAG=<tag>` runs the same `sign_mac.py` from a Mac, as a fallback when the
+     workflow cannot run.
+   - **Windows:** `make sign-windows LINK=<artifact-url> RELEASE_TAG=<tag>` signs the
+     installer locally and uploads it to the release with its canonical name.
 
-   For signing on macOS, you must have a valid Apple Developer signing certificate tied to
-   a paid Apple Developer Program account. For signing on Windows, you must have a Windows
-   code signing certificate, tied to an individual or a legal entity.
+   The macOS workflow needs a valid Apple Developer ID certificate, tied to a paid Apple
+   Developer Program account, stored in the `release` environment (see
+   [Code Signing on macOS](codesign-mac.md)); the local fallback needs the same certificate
+   in your keychain. For signing on Windows, you must have a Windows code signing
+   certificate, tied to an individual or a legal entity.
 
    a. If you code-sign your own distribution, do not present it to others as an official
    WISER release unless you have been explicitly allowed to for a specific release.
