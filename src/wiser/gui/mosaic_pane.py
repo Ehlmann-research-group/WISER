@@ -105,7 +105,7 @@ def _ingest_scene(
     progress.raise_if_cancelled()
     build_overviews(gdal_path, progress=overview_progress)
     progress.raise_if_cancelled()
-    stretch_bounds = compute_stretch_bounds(gdal_path, dataset, progress=stretch_progress)
+    stretch_bounds = compute_stretch_bounds(gdal_path, progress=stretch_progress)
     progress.raise_if_cancelled()
     footprint_wkt = compute_footprint_wkt(gdal_path, progress=footprint_progress)
     progress.report_fraction(1.0, "Done")
