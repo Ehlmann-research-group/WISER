@@ -78,7 +78,7 @@ Var SkipDirectoryPage
   ; That will have written an uninstaller binary for us.  Now we sign it with your
   ; favorite code signing tool.
 
-  !system '"${SIGN_TOOL}" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /t http://timestamp.sectigo.com "%TEMP%\${UNINSTALL_EXE_NAME}"' = 0
+  !system '"${SIGN_TOOL}" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256 "%TEMP%\${UNINSTALL_EXE_NAME}"' = 0
 
   ; Good.  Now we can carry on writing the real installer.
 
@@ -117,7 +117,7 @@ Var SkipDirectoryPage
 FunctionEnd
 
 !ifndef INNER
-!finalize '"${SIGN_TOOL}" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /t http://timestamp.sectigo.com "%1"' = 0
+!finalize '"${SIGN_TOOL}" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256 "%1"' = 0
 !endif
 
 ;--------------------------------
