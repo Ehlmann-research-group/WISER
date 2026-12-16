@@ -303,7 +303,7 @@ Section "Install"
     ReadRegStr $1 HKCU "${REGKEY_UNINSTALL}" "Publisher"
   ${EndIf}
   ${If} "$0" == "${APP_DIRNAME}"
-    ${AndIf} "$1" == "California Institute of Technology"
+    ${AndIf} "$1" == "Regents of the University of Colorado"
     MessageBox MB_ICONEXCLAMATION|MB_OKCANCEL|MB_DEFBUTTON2 \
       "${APP_DIRNAME} is already installed. Installing without first uninstalling will mess with application registry keys.$\r$\n$\r$\nPress OK to continue with this installation or Cancel to stop." \
       IDOK +2 IDCANCEL 0
@@ -350,8 +350,8 @@ Section "Install"
   IntFmt $0 "0x%08X" $0
   ${If} $InstallScope == "all"
     WriteRegStr HKLM "${REGKEY_UNINSTALL}" "DisplayName" "${APP_DIRNAME}"
-    WriteRegStr HKLM "${REGKEY_UNINSTALL}" "Publisher" "California Institute of Technology"
-    WriteRegStr HKLM "${REGKEY_UNINSTALL}" "RegCompany" "California Institute of Technology"
+    WriteRegStr HKLM "${REGKEY_UNINSTALL}" "Publisher" "Regents of the University of Colorado"
+    WriteRegStr HKLM "${REGKEY_UNINSTALL}" "RegCompany" "Regents of the University of Colorado"
     WriteRegStr HKLM "${REGKEY_UNINSTALL}" "DisplayVersion" "${WISER_VERSION}"
     WriteRegStr HKLM "${REGKEY_UNINSTALL}" "DisplayIcon" "$\"$INSTDIR\wiser.ico$\""
     WriteRegStr HKLM "${REGKEY_UNINSTALL}" "UninstallString" "$\"$INSTDIR\${UNINSTALL_EXE_NAME}$\""
@@ -359,8 +359,8 @@ Section "Install"
     WriteRegDWORD HKLM "${REGKEY_UNINSTALL}" "EstimatedSize" "$0"
   ${Else}
     WriteRegStr HKCU "${REGKEY_UNINSTALL}" "DisplayName" "${APP_DIRNAME}"
-    WriteRegStr HKCU "${REGKEY_UNINSTALL}" "Publisher" "California Institute of Technology"
-    WriteRegStr HKCU "${REGKEY_UNINSTALL}" "RegCompany" "California Institute of Technology"
+    WriteRegStr HKCU "${REGKEY_UNINSTALL}" "Publisher" "Regents of the University of Colorado"
+    WriteRegStr HKCU "${REGKEY_UNINSTALL}" "RegCompany" "Regents of the University of Colorado"
     WriteRegStr HKCU "${REGKEY_UNINSTALL}" "DisplayVersion" "${WISER_VERSION}"
     WriteRegStr HKCU "${REGKEY_UNINSTALL}" "DisplayIcon" "$\"$INSTDIR\wiser.ico$\""
     WriteRegStr HKCU "${REGKEY_UNINSTALL}" "UninstallString" "$\"$INSTDIR\${UNINSTALL_EXE_NAME}$\""
