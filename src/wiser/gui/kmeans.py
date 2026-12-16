@@ -388,7 +388,8 @@ def _run_kmeans(
         n_init = 1
     else:
         init_arg = init_method.value  # "k-means++" or "random"
-        n_init = params.get_num_inits() if params.get_num_inits() is not None else 10
+        # Blank uses sklearn's 'auto': 1 run for k-means++, 10 for random.
+        n_init = params.get_num_inits() if params.get_num_inits() is not None else "auto"
 
     kmeans = SklearnKMeans(
         n_clusters=params.get_k(),
