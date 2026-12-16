@@ -1,11 +1,19 @@
 # WISER: The Workbench for Imaging Spectroscopy Exploration and Research
 
+[![DOI](https://zenodo.org/badge/github/313465544.svg)](https://doi.org/10.5281/zenodo.25300286)
+
 WISER is an open-source, extensible tool for visualizing and analyzing spectral
 imaging data. It is written in Python and provides a cross-platform GUI built
 on Qt 6 with PySide6 (as of v3.0b0, previously Qt 5 and PySide2 were used). GDAL is used for loading and saving spectral data, and
 NumPy for internal data representation.
 
 WISER is supported on macOS (ARM and Intel), Windows 10/11, and Linux.
+
+## Citing WISER
+
+If you use WISER in your work, please cite it. The DOI [10.5281/zenodo.25300286](https://doi.org/10.5281/zenodo.25300286) always points to the latest
+version; each release has its own DOI on Zenodo. GitHub's **Cite this repository** button,
+built from `CITATION.cff`, gives APA and BibTeX entries.
 
 ## Documentation
 
