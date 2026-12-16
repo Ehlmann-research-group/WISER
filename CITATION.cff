@@ -23,6 +23,15 @@ authors:
     affiliation: California Institute of Technology
   - name: WISER Contributors
 version: 3.1.0
+date-released: "2026-12-16"
+doi: 10.5281/zenodo.25300286
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25300286
+    description: Concept DOI, resolving to the latest version of WISER
+  - type: doi
+    value: 10.5281/zenodo.25302113
+    description: WISER 3.1.0
 repository-code: "https://github.com/Ehlmann-research-group/WISER"
 url: "https://ehlmann-research-group.github.io/WISER/"
 license-url: "https://github.com/Ehlmann-research-group/WISER/blob/main/LICENSE"
