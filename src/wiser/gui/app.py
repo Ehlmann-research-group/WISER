@@ -1156,7 +1156,17 @@ class DataVisualizerApp(QMainWindow):
                     cancel_callback=None,
                 )
 
+                running_text = self.tr(
+                    "Band math is running: {0}. Progress is in the Activity Monitor."
+                ).format(expression)
+
+                def clear_running_text():
+                    # Leave a message that a later job or another action has shown.
+                    if self.statusBar().currentMessage() == running_text:
+                        self.statusBar().clearMessage()
+
                 def success_callback(results):
+                    clear_running_text()
                     self._activity_monitor.set_task_finished(activity_id=activity_id)
                     bandmath_success_callback(
                         parent=self,
@@ -1167,6 +1177,10 @@ class DataVisualizerApp(QMainWindow):
                         load_into_wiser=load_into_wiser,
                     )
 
+                def error_callback(task):
+                    clear_running_text()
+                    bandmath_error_callback(self._activity_monitor, activity_id, task)
+
                 process_manager = bandmath.start_bandmath_evaluation(
                     succeeded_callback=success_callback,
                     status_callback=partial(
@@ -1174,11 +1188,8 @@ class DataVisualizerApp(QMainWindow):
                         self._activity_monitor,
                         activity_id,
                     ),
-                    error_callback=partial(
-                        bandmath_error_callback,
-                        self._activity_monitor,
-                        activity_id,
-                    ),
+                    error_callback=error_callback,
+                    cancelled_callback=lambda task: clear_running_text(),
                     bandmath_expr=expression,
                     expr_info=expr_info,
                     app_state=self._app_state,
@@ -1188,12 +1199,7 @@ class DataVisualizerApp(QMainWindow):
                     functions=functions,
                 )
                 if isinstance(process_manager, ProcessManager):
-                    self.show_status_text(
-                        self.tr("Band math is running: {0}. Progress is in the Activity Monitor.").format(
-                            expression
-                        ),
-                        10,
-                    )
+                    self.show_status_text(running_text)
             except bandmath.BandMathMemoryError as e:
                 self._activity_monitor.remove_task(activity_id)
                 QMessageBox.critical(self, self.tr("Not Enough Memory for Band Math"), str(e))

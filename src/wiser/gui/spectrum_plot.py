@@ -82,8 +82,8 @@ SINGLE_POINT_VALUE_FONTSIZE = 7
 
 NO_DATA_NOTE = "No data at this pixel"
 
-# A box-zoom drag shorter than this many pixels along an axis leaves that axis's range unchanged;
-# shorter than this along both axes, it is a click that selects a point.
+# A box-zoom drag shorter than this many logical (device-independent) pixels along an axis leaves
+# that axis's range unchanged; shorter than this along both axes, it is a click that selects a point.
 ZOOM_BOX_MIN_PIXELS = 5
 
 Y_LABEL_NO_QUANTITY = "Value"
@@ -892,12 +892,13 @@ class SpectrumPlotGeneric(QWidget):
 
     def _finish_zoom_box(self, x: float, y: float) -> None:
         """
-        End a box-zoom drag at display coordinates (x, y).  A drag shorter than
-        ZOOM_BOX_MIN_PIXELS along both axes selects the point under the mouse;
-        otherwise the drag's box becomes the new view and is added to the zoom
-        history.  An axis along which the drag is shorter than
-        ZOOM_BOX_MIN_PIXELS keeps the range it has in the current view: the
-        previous zoom's range, or the configured range when there is none.
+        End a box-zoom drag at display coordinates (x, y), in device pixels.  A
+        drag shorter than ZOOM_BOX_MIN_PIXELS logical pixels along both axes
+        selects the point under the mouse; otherwise the drag's box becomes the
+        new view and is added to the zoom history.  An axis along which the drag
+        is shorter than ZOOM_BOX_MIN_PIXELS logical pixels keeps the range it has
+        in the current view: the previous zoom's range, or the configured range
+        when there is none.
         """
         x0, y0 = self._zoom_press
         self._zoom_press = None
@@ -906,8 +907,11 @@ class SpectrumPlotGeneric(QWidget):
         x1, y1 = self._clamp_to_axes(x, y)
         to_data = self._axes.transData.inverted()
 
-        zoom_x = abs(x1 - x0) >= ZOOM_BOX_MIN_PIXELS
-        zoom_y = abs(y1 - y0) >= ZOOM_BOX_MIN_PIXELS
+        # Display coordinates are device pixels, which on a HiDPI screen are smaller than
+        # the logical pixels ZOOM_BOX_MIN_PIXELS is given in.
+        min_pixels = ZOOM_BOX_MIN_PIXELS * self._figure_canvas.device_pixel_ratio
+        zoom_x = abs(x1 - x0) >= min_pixels
+        zoom_y = abs(y1 - y0) >= min_pixels
         if not zoom_x and not zoom_y:
             self._update_spectrum_mouse_click(pick_location=tuple(to_data.transform((x1, y1))))
             return
