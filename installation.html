@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="_static/documentation_options.js?v=f79a348d"></script>
+    <script src="_static/documentation_options.js?v=82d8a373"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/sphinx-book-theme.js?v=fab101a9"></script>
@@ -635,7 +635,7 @@ your processor: <code class="docutils literal notranslate"><span class="pre">x86
 the source tree, not an installer.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Screenshot to add: the Assets list of the class release, with the
+<p>Screenshot to add: the Assets list of the latest release, with the
 macOS arm64, macOS x64 and Windows files marked and numbered to match the
 table above.</p>
 </div>
@@ -718,9 +718,22 @@ before 3.1.0 have no About entry on the Help menu; for those, the version is in
 the name of the file you downloaded.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Screenshot to add: the About WISER dialog showing the class release
+<p>Screenshot to add: the About WISER dialog showing the release
 version.</p>
 </div>
+<p>If an earlier version of WISER is installed:</p>
+<ul class="simple">
+<li><p>Each version keeps its preferences and log in its own folder named for the
+version (<code class="docutils literal notranslate"><span class="pre">%LOCALAPPDATA%\WISER-&lt;version&gt;</span></code> on Windows,
+<code class="docutils literal notranslate"><span class="pre">~/Library/WISER-&lt;version&gt;</span></code> on macOS, <code class="docutils literal notranslate"><span class="pre">~/.wiser-&lt;version&gt;</span></code> on Linux).
+A new version starts with default preferences; set them again in
+<strong>Preferences</strong>. The 3.1b0 preview reports its version as 3.0b0 and shares
+the 3.0b0 folder.</p></li>
+<li><p>On Windows the new version installs alongside the earlier one, in its own
+<code class="docutils literal notranslate"><span class="pre">WISER-&lt;version&gt;</span></code> folder with its own Start menu entry. Uninstall the
+earlier one from <strong>Settings</strong> &gt; <strong>Apps</strong> when you no longer need it.</p></li>
+<li><p>On macOS, dragging the new WISER into Applications replaces the earlier one.</p></li>
+</ul>
 <p>You are ready to start the <a class="reference internal" href="tutorials/index.html"><span class="doc">Tutorials</span></a>. Their data comes
 from the WISER source repository, not the installer; the tutorials page says
 how to get it.</p>

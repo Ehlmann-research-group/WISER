@@ -92,7 +92,7 @@ your processor: ``x86_64`` means ``x64``, ``aarch64`` means ``arm64``.
 Do not download **Source code (zip)** or **Source code (tar.gz)**; those are
 the source tree, not an installer.
 
-.. note:: Screenshot to add: the Assets list of the class release, with the
+.. note:: Screenshot to add: the Assets list of the latest release, with the
    macOS arm64, macOS x64 and Windows files marked and numbered to match the
    table above.
 
@@ -172,8 +172,21 @@ The dialog shows ``Version:`` followed by the release number. Linux builds
 before 3.1.0 have no About entry on the Help menu; for those, the version is in
 the name of the file you downloaded.
 
-.. note:: Screenshot to add: the About WISER dialog showing the class release
+.. note:: Screenshot to add: the About WISER dialog showing the release
    version.
+
+If an earlier version of WISER is installed:
+
+- Each version keeps its preferences and log in its own folder named for the
+  version (``%LOCALAPPDATA%\WISER-<version>`` on Windows,
+  ``~/Library/WISER-<version>`` on macOS, ``~/.wiser-<version>`` on Linux).
+  A new version starts with default preferences; set them again in
+  **Preferences**. The 3.1b0 preview reports its version as 3.0b0 and shares
+  the 3.0b0 folder.
+- On Windows the new version installs alongside the earlier one, in its own
+  ``WISER-<version>`` folder with its own Start menu entry. Uninstall the
+  earlier one from **Settings** > **Apps** when you no longer need it.
+- On macOS, dragging the new WISER into Applications replaces the earlier one.
 
 You are ready to start the :doc:`Tutorials <tutorials/index>`. Their data comes
 from the WISER source repository, not the installer; the tutorials page says
