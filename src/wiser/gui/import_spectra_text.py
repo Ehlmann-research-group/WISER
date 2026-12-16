@@ -44,8 +44,7 @@ class ImportSpectraTextDialog(QDialog):
         self._ui.setupUi(self)
 
         self._filepath = filepath
-        with open(filepath) as f:
-            self._spectra_text: List[str] = f.readlines()
+        self._spectra_text: List[str] = spectra_export.read_spectra_text_lines(filepath)
 
         self._spectra: Optional[List[Spectrum]] = None
 
@@ -54,6 +53,7 @@ class ImportSpectraTextDialog(QDialog):
         self._ui.cbox_delimiter.addItem(self.tr("Tab"), "\t")
         self._ui.cbox_delimiter.addItem(self.tr("Comma"), ",")
         self._ui.cbox_delimiter.addItem(self.tr("Space"), " ")
+        self._ui.cbox_delimiter.addItem(self.tr("Whitespace (runs of spaces or tabs)"), None)
 
         self._ui.cbox_wavelength_units.addItem(self.tr("No units"), None)
         self._ui.cbox_wavelength_units.addItem(self.tr("Meters"), "m")
@@ -70,7 +70,7 @@ class ImportSpectraTextDialog(QDialog):
 
         # Hook up event-handlers
 
-        self._ui.cbox_delimiter.activated.connect(lambda s: self.update_results())
+        self._ui.cbox_delimiter.activated.connect(lambda s: self.on_delimiter_changed())
         self._ui.ckbox_header_row.clicked.connect(lambda checked=False: self.update_results())
 
         self._ui.rb_wavelengths_1st_col.clicked.connect(lambda checked=False: self.update_results())
@@ -86,45 +86,46 @@ class ImportSpectraTextDialog(QDialog):
         self.update_results()
 
     def guess_delimiter(self):
-        avg_tabs = avg_occurrences_per_line(self._spectra_text, "\t")
-        avg_commas = avg_occurrences_per_line(self._spectra_text, ",")
-        # avg_spaces = avg_occurrences_per_line(self._spectra_text, ' ')
+        """
+        Select the delimiter that splits the text into a table of numbers.  When
+        no delimiter does, the selection is left unchanged and the results pane
+        reports why the text cannot be parsed.
+        """
+        try:
+            delim = spectra_export.detect_text_delimiter(self._spectra_text)
+        except ValueError:
+            return
+        self.set_delimiter(delim)
 
-        # We prioritize the delimiters since commas are definitely not numbers,
-        # and the others are whitespace so they can be stripped.  But, if there
-        # are no commas, then we can assume the delimiter is tabs (if they
-        # appear) or spaces (as the default fallback).
-        if avg_commas >= 1:
-            self.set_delimiter(",")
-        elif avg_tabs >= 1:
-            self.set_delimiter("\t")
-        else:
-            self.set_delimiter(" ")
+    def on_delimiter_changed(self):
+        self.guess_has_header()
+        self.update_results()
 
     def set_delimiter(self, delim):
-        index = self._ui.cbox_delimiter.findData(delim)
-        if index == -1:
-            raise ValueError(f'"{delim}" is not in the delimiter-checkbox')
-
-        self._ui.cbox_delimiter.setCurrentIndex(index)
+        # findData() cannot match the whitespace item, whose data is None.
+        for index in range(self._ui.cbox_delimiter.count()):
+            if self._ui.cbox_delimiter.itemData(index) == delim:
+                self._ui.cbox_delimiter.setCurrentIndex(index)
+                return
+        raise ValueError(f'"{delim}" is not in the delimiter-checkbox')
 
     def guess_has_header(self):
         """
         This function takes the current delimiter and guesses whether or not
-        the input data has a header row or not.
+        the input data has a header row or not:  the line directly above the
+        table of numbers is the header row when it has at least as many columns
+        as the first data row.  Lines above the header row are not parsed.
+        When the text cannot be parsed with the current delimiter, the guesses
+        are left unchanged and the results pane reports why.
         """
-        header_row = self._spectra_text[0]
-        parts = header_row.split(self._ui.cbox_delimiter.currentData())
+        delim = self._ui.cbox_delimiter.currentData()
+        try:
+            header_index = spectra_export.guess_text_header_row(self._spectra_text, delim)
+        except ValueError:
+            return
 
-        # If we can parse everything in the first row as a number then we
-        # definitely don't have a header row.
-        has_header = False
-        for p in parts:
-            try:
-                float(p)
-            except ValueError:
-                has_header = True
-                break
+        has_header = header_index is not None
+        parts = spectra_export.split_text_row(self._spectra_text[header_index], delim) if has_header else []
 
         self._ui.ckbox_header_row.setChecked(has_header)
 
@@ -153,10 +154,17 @@ class ImportSpectraTextDialog(QDialog):
         This method attempts to parse the input text into spectra based on the
         current configuration.  If a failure occurs, the method outputs the
         failure into the results window.  If the spectra parse successfully,
-        the number, names, and band-counts of the spectra are output into the
-        results window.
+        the number, names, band-counts and wavelength ranges of the spectra are
+        output into the results window.  The OK button is enabled only while
+        the current configuration parses.
+
+        Wavelength columns need a unit, chosen in the dialog or read from a
+        WISER-style "Wavelength (unit)" header; without one the configuration
+        is reported as a failure, because the wavelength values would be
+        discarded.
         """
         self._ui.txtedit_results.clear()
+        self._spectra = None
 
         # Get out all the config so we can try parsing the data with it.
         delim = self._ui.cbox_delimiter.currentData()
@@ -182,13 +190,27 @@ class ImportSpectraTextDialog(QDialog):
                 wavelength_unit=wavelength_units,
             )
 
+            if wavelength_cols != spectra_export.WavelengthCols.NO_WAVELENGTHS and not all(
+                s.num_bands() == 0 or s.has_wavelengths() for s in spectra
+            ):
+                raise ValueError('The wavelength units are not known.  Choose them under "Wavelength units".')
+
             msg = self.tr("Successfully parsed text into {0} spectra:")
             msg = msg.format(len(spectra))
 
             msg += "<ul>"
             for s in spectra:
-                s_msg = self.tr('<li>"{0}" ({1} bands)</li>')
-                s_msg = s_msg.format(s.get_name(), s.num_bands())
+                if s.num_bands() == 0:
+                    s_msg = self.tr('<li>"{0}" (0 bands)</li>').format(s.get_name())
+                elif s.has_wavelengths():
+                    wls = s.get_wavelengths()
+                    s_msg = self.tr('<li>"{0}" ({1} bands, {2:g}-{3:g} {4})</li>')
+                    s_msg = s_msg.format(
+                        s.get_name(), s.num_bands(), wls[0].value, wls[-1].value, wls[0].unit.to_string()
+                    )
+                else:
+                    s_msg = self.tr('<li>"{0}" ({1} bands, no wavelengths)</li>')
+                    s_msg = s_msg.format(s.get_name(), s.num_bands())
                 msg += s_msg
             msg += "</ul>"
 
@@ -206,6 +228,7 @@ class ImportSpectraTextDialog(QDialog):
             msg = msg.format(str(e))
 
         self._ui.txtedit_results.setHtml(msg)
+        self._ui.buttonBox.button(QDialogButtonBox.Ok).setEnabled(self._spectra is not None)
 
     def get_spectra(self):
         return self._spectra
