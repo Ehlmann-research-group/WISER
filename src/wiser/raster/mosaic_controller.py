@@ -207,7 +207,7 @@ class MosaicScene:
       * ``footprint_wkt`` — the valid-pixel polygon as WKT in the dataset's own CRS.
       * ``has_overviews`` — whether pyramid overviews were built on ``gdal_path``.
       * ``stretch_bounds`` — precomputed, extent-independent 2-98 percentile stretch
-        bounds per display band (source band index -> ``(lo, hi)``), populated at
+        bounds per band of ``gdal_path`` (artifact band index -> ``(lo, hi)``), populated at
         ingest by :func:`wiser.raster.mosaic_ingestion.compute_stretch_bounds` so the
         pixel compositor's contrast stays stable across zoom (issue #675). ``None``
         until ingestion computes it.

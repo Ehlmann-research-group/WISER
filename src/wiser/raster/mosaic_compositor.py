@@ -25,7 +25,7 @@ existing warp seam :func:`wiser.raster.mosaic_controller._warped_resolution`.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Optional, Tuple
 
 import numpy as np
 from osgeo import gdal
@@ -120,33 +120,6 @@ def render_scene_argb(
     # transparent alpha (the flat-band stretch otherwise whitens them).
     rgba[~valid, :3] = 0
     return rgba
-
-
-def select_display_bands(dataset, num_data_bands: int) -> Sequence[int]:
-    """
-    Pick the 0-based source band indices to render as RGB (or 1 for grayscale).
-
-    Prefers the dataset's default display bands; falls back to the first three bands
-    (or the single band) and clamps any out-of-range index defensively.
-
-    Takes ``dataset`` directly (rather than a :class:`MosaicScene`) so
-    :func:`wiser.raster.mosaic_ingestion.compute_stretch_bounds` can pick the same
-    display bands at ingest time, before a ``MosaicScene`` exists (issue #675).
-    """
-    bands = None
-    getter = getattr(dataset, "get_default_display_bands", None)
-    if getter is not None:
-        try:
-            bands = getter()
-        except Exception:  # noqa: BLE001 - metadata access must never break a paint
-            bands = None
-
-    if not bands:
-        bands = (0,) if num_data_bands < 3 else (0, 1, 2)
-    # Grayscale if a single band was chosen or the scene only has one band.
-    if len(bands) == 1 or num_data_bands < 3:
-        return (min(int(bands[0]), num_data_bands - 1),)
-    return tuple(min(int(b), num_data_bands - 1) for b in bands[:3])
 
 
 def _stretch_band(

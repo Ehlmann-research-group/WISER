@@ -30,7 +30,7 @@ from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
 import numpy as np
 from osgeo import gdal
 
-from wiser.raster.mosaic_compositor import STRETCH_HI_PCT, STRETCH_LO_PCT, select_display_bands
+from wiser.raster.mosaic_compositor import STRETCH_HI_PCT, STRETCH_LO_PCT
 from wiser.utils.progress import ProgressReporter, gdal_progress_callback
 
 if TYPE_CHECKING:
@@ -211,12 +211,11 @@ def _stretch_sample_source(band: gdal.Band) -> gdal.Band:
 
 def compute_stretch_bounds(
     gdal_path: str,
-    dataset: "RasterDataSet",
     progress: Optional[ProgressReporter] = None,
 ) -> Dict[int, Tuple[float, float]]:
     """
-    Compute stable, extent-independent 2-98 percentile stretch bounds per display
-    band for the materialized scene at ``gdal_path``.
+    Compute stable, extent-independent 2-98 percentile stretch bounds for every band
+    of the display-only artifact at ``gdal_path``.
 
     Cached once at ingest (issue #675) so the pixel compositor's on-screen contrast
     no longer drifts as the user zooms: :func:`wiser.raster.mosaic_compositor.render_scene_argb`
@@ -227,9 +226,10 @@ def compute_stretch_bounds(
     before this in the ingestion pipeline -- makes that cheap regardless of the
     source's full-resolution size.
 
-    Returns a dict keyed by **source band index** (0-based, matching
-    :func:`~wiser.raster.mosaic_compositor.select_display_bands`), so it stays correct
-    regardless of channel ordering. A band with no valid (non-nodata) pixels in the
+    Returns a dict keyed by **artifact band index** (0-based, in the artifact's R, G, B
+    order), the keys :func:`~wiser.raster.mosaic_compositor.render_scene_argb` looks
+    up. The artifact already holds only the display bands, so the dataset's source band
+    indices play no part here. A band with no valid (non-nodata) pixels in the
     sample is simply omitted; :func:`~wiser.raster.mosaic_compositor._stretch_band`
     falls back to an on-the-fly stretch for it.
 
@@ -241,11 +241,9 @@ def compute_stretch_bounds(
     if ds is None:
         raise RuntimeError(f"Cannot open {gdal_path} for stretch-bounds computation")
 
-    num_data_bands = ds.RasterCount
-    display_bands = select_display_bands(dataset, num_data_bands)
-
+    num_bands = ds.RasterCount
     bounds: Dict[int, Tuple[float, float]] = {}
-    for i, band_idx in enumerate(display_bands):
+    for band_idx in range(num_bands):
         band = ds.GetRasterBand(band_idx + 1)
         arr = _stretch_sample_source(band).ReadAsArray().astype(np.float64)
         nodata = band.GetNoDataValue()
@@ -256,7 +254,7 @@ def compute_stretch_bounds(
                 float(np.percentile(values, STRETCH_LO_PCT)),
                 float(np.percentile(values, STRETCH_HI_PCT)),
             )
-        progress.report_fraction((i + 1) / len(display_bands), "Computing stretch bounds")
+        progress.report_fraction((band_idx + 1) / num_bands, "Computing stretch bounds")
     return bounds
 
 
