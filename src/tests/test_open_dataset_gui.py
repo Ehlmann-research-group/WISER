@@ -1,12 +1,15 @@
 """Integration tests for verifying consistent raster display across panes in WISER.
 
-This module checks that all panes (main view, context pane, zoom pane) display 
-the same raster data after opening or modifying datasets. It also verifies 
+This module checks that all panes (main view, context pane, zoom pane) display
+the same raster data after opening or modifying datasets. It also verifies
 support for loading external file types such as ENVI `.hdr` and GeoTIFF `.tiff` files.
 """
+
 import os
+import re
 
 import unittest
+from unittest import mock
 
 import tests.context
 # import context
@@ -14,6 +17,7 @@ import tests.context
 import numpy as np
 
 from test_utils.test_model import WiserTestModel
+from wiser.gui import app as app_module
 
 import pytest
 
@@ -39,6 +43,17 @@ class TestOpenDataset(unittest.TestCase):
     def tearDown(self):
         self.test_model.close_app()
         del self.test_model
+
+    def test_all_supported_filter_lists_sli(self):
+        """The "All supported files" filter lists each extension as its own pattern."""
+        with mock.patch.object(app_module.QFileDialog, "getOpenFileNames", return_value=([], "")) as dialog:
+            self.test_model.main_window.show_open_file_dialog(None)
+        filters = dialog.call_args.args[3].split(";;")
+        all_supported = filters[0]
+        assert all_supported.startswith("All supported files (")
+        patterns = all_supported[all_supported.index("(") + 1 : all_supported.rindex(")")].split()
+        assert "*.sli" in patterns
+        assert all(re.fullmatch(r"\*\.\w+", p) for p in patterns), patterns
 
     def test_all_panes_same(self):
         """Tests that all panes display identical raster data immediately after loading a dataset."""
