@@ -586,6 +586,10 @@ class ImageWidget(QWidget):
         elif "mouseMoveEvent" in self._forward:
             self._forward["mouseMoveEvent"](self._rasterview, mouse_event)
 
+    def leaveEvent(self, event):
+        if "leaveEvent" in self._forward:
+            self._forward["leaveEvent"](self._rasterview, event)
+
     def keyPressEvent(self, key_event):
         if "keyPressEvent" in self._forward:
             self._forward["keyPressEvent"](self._rasterview, key_event)

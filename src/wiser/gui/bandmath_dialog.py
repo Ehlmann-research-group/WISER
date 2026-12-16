@@ -25,7 +25,6 @@ from wiser import bandmath
 from wiser.bandmath.utils import (
     get_dimensions,
     bandmath_success_callback,
-    bandmath_error_callback,
 )
 from wiser.bandmath.types import BANDMATH_VALUE_TYPE
 from wiser.bandmath.presets import (
@@ -1396,7 +1395,17 @@ class BandMathDialog(QDialog):
             else:
                 job.get_btn_view_errors().setEnabled(False)
         elif progress[0] == "process_error":
-            raise RuntimeError("Process in subprocess:\n" + progress[1]["traceback"])
+            # The job failed as a whole; ``on_bandmath_job_error`` follows.
+            error_traceback = progress[1]["traceback"]
+            logger.error("Batch band math job %s failed:\n%s", job.get_job_id(), error_traceback)
+            error_message = error_traceback.strip().splitlines()[-1]
+            job.set_errors(job.get_errors() + [(self.tr("Whole job"), error_message, error_traceback)])
+            job.get_btn_view_errors().setEnabled(True)
+
+    def on_bandmath_job_error(self, job: BandmathBatchJob, task: ParallelTask):
+        job.get_btn_start().setEnabled(True)
+        job.get_btn_cancel().setEnabled(False)
+        job.get_progress_bar().setFormat(self.tr("Failed"))
 
     def _run_batch_job(self, job: BandmathBatchJob):
         # Run eval bandmath expr
@@ -1414,11 +1423,14 @@ class BandMathDialog(QDialog):
         def status_callback(progress):
             self.on_bandmath_job_status(job, progress)
 
+        def error_callback(task):
+            self.on_bandmath_job_error(job, task)
+
         try:
             process_manager = bandmath.start_bandmath_evaluation(
                 succeeded_callback=success_callback,
                 status_callback=status_callback,
-                error_callback=bandmath_error_callback,
+                error_callback=error_callback,
                 started_callback=started_callback,
                 cancelled_callback=cancelled_callback,
                 bandmath_expr=job.get_expression(),

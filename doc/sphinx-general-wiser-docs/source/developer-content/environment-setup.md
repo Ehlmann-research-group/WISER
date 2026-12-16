@@ -238,10 +238,10 @@ occurs in _/install-win/win-install.nsi_. Both the WISER installer and
 uninstaller are code-signed. The sign command used in that script is:
 
 ```
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /t http://timestamp.sectigo.com "%1"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256 "%1"
 ```
 
-where `%1` is replaced by the installer filename (e.g. `Install-WISER-1.4b1.exe`).
+where `%1` is replaced by the installer filename (e.g. `WISER-3.1.0-windows-x64-setup.exe`).
 
 For a full walkthrough of Windows code signing — the tools you need (NSIS and
 the Windows SDK), how to configure the `signtool` path, how to find your

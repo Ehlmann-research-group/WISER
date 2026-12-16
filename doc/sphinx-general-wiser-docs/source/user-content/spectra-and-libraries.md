@@ -18,7 +18,9 @@ For a guided first pass see {doc}`Tutorial 2 <../tutorials/02-spectra>`.
 ## Getting a spectrum
 
 Click any pixel in the main window or the zoom pane. A crosshair marks it and
-its spectrum is plotted.
+its spectrum is plotted. Press the arrow keys to step the selection to the
+neighbouring pixel and plot its spectrum (see
+{doc}`Navigation Basics <../tutorials/navigation-basics>`).
 
 - The **x-axis** is wavelength when the dataset supplies wavelengths, band
   number otherwise. Units follow the header, in any unit WISER recognizes (see
@@ -181,6 +183,49 @@ The **Load or import spectra** button in the plot toolbar offers:
 
 The same operation is on the **File** menu as **Import spectra from text
 file...**.
+
+### Text file layout
+
+WISER reads the table of numbers at the end of the file: each row holds a
+wavelength and one or more values, separated by a delimiter. Lines above the
+table, such as the instrument metadata that ASD ViewSpecPro writes with **Print
+Header Information**, are skipped. With **File has header row** checked, the
+line directly above the first row of numbers holds the column names, or the
+first line of the file when the table starts there; the names become the
+spectrum names. Blank lines at the end of the file are ignored.
+
+WISER reads the file the same way on every computer: as UTF-8 (with or without a
+byte-order mark), or, if the file is not valid UTF-8, as Windows-1252, the
+encoding most Windows programs write. Windows (CRLF) and Unix (LF) line endings
+both work. Other encodings, such as the UTF-16 "Unicode Text" that Excel can
+save, are not read; save the file as UTF-8 or plain text instead.
+
+When the dialog opens, WISER detects the delimiter (**Tab**, **Comma**, or
+**Whitespace (runs of spaces or tabs)**) and whether a header row is present,
+and selects them under **Column delimiter:** and **File has header row**. Change
+either if the guess is wrong; the **Results** pane updates. Changing the
+delimiter guesses the header row and the wavelength columns again.
+
+A wavelength column needs a unit. WISER reads it from a header such as
+`Wavelength (nm)`, the form WISER's own exports write; otherwise choose it under
+**Wavelength units:**. Until a unit is known, the **Results** pane reports "The
+wavelength units are not known" and **OK** is disabled, so the wavelengths are
+never silently dropped. When the file parses, the **Results** pane lists each
+spectrum with its band count and the wavelength range it read, for example
+"2151 bands, 350-2500 nm"; check the range before clicking **OK**. **OK** is
+enabled only while the current settings parse the file.
+
+An ASD ViewSpecPro ASCII export, written with column titles and organized in
+columns, has one **Wavelength** column and then one column per spectrum. Select
+**First column specifies wavelength values** if it is not already selected
+(for a file with one spectrum, **Odd columns specify wavelength values** reads
+the same), and choose **Nanometers** under **Wavelength units:**, because the
+ASD header says `Wavelength` without a unit. Binary `.asd`
+files are not read; export them to text in ViewSpecPro first.
+
+If the file cannot be read, the **Results** pane names the line that broke the
+table and what was expected there, for example a line of text between two rows
+of numbers, or a delimiter that does not split the rows into numbers.
 
 Imported libraries are **listed but not drawn**, because several hundred spectra
 at once would be unreadable. Right-click a spectrum name and choose **Show
