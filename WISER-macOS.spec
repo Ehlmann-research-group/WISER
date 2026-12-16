@@ -136,6 +136,7 @@ app = BUNDLE(coll,
              name='WISER.app',
              icon='icons/wiser.icns',
              bundle_identifier='edu.caltech.gps.WISER',
+             version=subprocess.check_output([sys.executable, os.path.join(SPECPATH, 'src', 'wiser', 'version.py')], text=True).strip(),
              info_plist={
                  'NSPrincipalClass': 'NSApplication',
                  'NSHighResolutionCapable': True,
