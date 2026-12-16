@@ -1211,7 +1211,7 @@ with <code class="docutils literal notranslate"><span class="pre">TemporaryDirec
         Sched-&gt;&gt;Ingest: run on scheduler thread
         Ingest-&gt;&gt;Mat: build_display_source(dataset, snapshot.display_bands) → display-only GeoTIFF
         Ingest-&gt;&gt;Ingest: build_overviews(gdal_path)
-        Ingest-&gt;&gt;Ingest: compute_stretch_bounds(gdal_path, dataset)
+        Ingest-&gt;&gt;Ingest: compute_stretch_bounds(gdal_path)
         Ingest-&gt;&gt;Ingest: compute_footprint_wkt(gdal_path)
         Ingest--&gt;&gt;Sched: MosaicScene(dataset, gdal_path, footprint_wkt, has_overviews=True, stretch_bounds)
         Sched--&gt;&gt;Pane: on_success(scene) [GUI thread]
@@ -1283,9 +1283,11 @@ cost.</p>
 </section>
 <section id="stretch-bounds-compute-stretch-bounds-mosaic-ingestion-py">
 <span id="stretch-bounds-compute_stretch_bounds-mosaic_ingestionpy"></span><h3>Stretch bounds (<code class="docutils literal notranslate"><span class="pre">compute_stretch_bounds</span></code>, <code class="docutils literal notranslate"><span class="pre">mosaic_ingestion.py</span></code>)<a class="headerlink" href="#stretch-bounds-compute-stretch-bounds-mosaic-ingestion-py" title="Link to this heading">#</a></h3>
-<p>Computes stable, extent-independent 2-98 percentile contrast-stretch bounds per
-display band (issue #675), stored on <code class="docutils literal notranslate"><span class="pre">MosaicScene.stretch_bounds</span></code> (source band index
-→ <code class="docutils literal notranslate"><span class="pre">(lo,</span> <span class="pre">hi)</span></code>). Runs right after overviews, since it samples one: reads the
+<p>Computes stable, extent-independent 2-98 percentile contrast-stretch bounds for every
+band of the display-only artifact (issue #675), stored on <code class="docutils literal notranslate"><span class="pre">MosaicScene.stretch_bounds</span></code>
+(artifact band index, 0-based in the artifact’s R, G, B order → <code class="docutils literal notranslate"><span class="pre">(lo,</span> <span class="pre">hi)</span></code>). These are
+the keys <code class="docutils literal notranslate"><span class="pre">render_scene_argb</span></code> looks up; the dataset’s source band indices play no part
+(issue #946). Runs right after overviews, since it samples one: reads the
 level-4 internal overview (falling back to the coarsest available, or the full band
 if no overviews exist) rather than the full-resolution data, so a whole-scene
 percentile pass stays cheap regardless of the source’s size — level 4 rather than the
@@ -1700,7 +1702,8 @@ background thread; the view wraps the array into a <code class="docutils literal
 land in the current warp output — so zooming in fed a smaller, different pixel
 population into the percentile on every paint, and a scene’s on-screen contrast
 visibly drifted as the user zoomed, even though nothing about the data changed.
-<code class="docutils literal notranslate"><span class="pre">render_scene_argb</span></code> now looks up <code class="docutils literal notranslate"><span class="pre">scene.stretch_bounds[band_idx]</span></code> — precomputed once
+<code class="docutils literal notranslate"><span class="pre">render_scene_argb</span></code> now looks up <code class="docutils literal notranslate"><span class="pre">scene.stretch_bounds[band_idx]</span></code> — <code class="docutils literal notranslate"><span class="pre">band_idx</span></code> being the
+artifact band (0..N-1 in R, G, B order), precomputed once
 at ingest by
 <a class="reference internal" href="#stretch-bounds-compute-stretch-bounds-mosaic-ingestion-py"><code class="docutils literal notranslate"><span class="pre">compute_stretch_bounds</span></code></a>
 from a whole-scene overview sample — and stretches every render against those fixed
