@@ -2,8 +2,8 @@ name: Publish release assets
 
 # Attaches the Linux tarballs from a specific "Build and Smoke Test WISER" run to an
 # existing release, instead of rebuilding them at release time. The build already ran the
-# full --test_mode suite per distro (a Linux leg only produces a tarball if its tests
-# passed), so this promotes those exact, already-tested artifacts. Windows/macOS are signed
+# --smoke launch check per distro (a Linux leg only produces a tarball if it passed), so
+# this promotes those exact, already-checked artifacts. Windows/macOS are signed
 # locally and uploaded separately via the sign scripts' RELEASE_TAG option.
 on:
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
           [[ "${TAG}" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::tag has unexpected characters."; exit 1; }
 
           # The build run must have finished successfully. For Linux that already implies
-          # every distro's in-container --test_mode passed, since a failed suite yields no
+          # every distro's in-container --smoke check passed, since a failed check yields no
           # tarball and fails the leg.
           read -r conclusion run_sha < <(gh api "repos/${REPO}/actions/runs/${RUN_ID}" \
             --jq '(.conclusion // "pending") + " " + .head_sha')
