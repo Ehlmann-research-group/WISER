@@ -151,8 +151,9 @@ pytest -m "(device or integration) and not slow"
 CI runs `pytest .` from `src/tests` on Linux GitHub runners on every PR and
 push to `main`.
 
-CD runs WISER in `--test_mode`, which re-runs the test suite against the
-bundled distribution:
+CD runs each frozen build with `--smoke`, which starts WISER, constructs the
+main window and exits (see `ci-cd-and-releases.md`). Before signing, the test
+suite is re-run against the bundled distribution with `--test_mode`:
 
 ```bash
 ./WISER_Bin --test_mode

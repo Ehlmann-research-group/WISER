@@ -23,6 +23,8 @@ class GeoReferencerPane(RasterPane, PointSelector):
     target and reference points.
     """
 
+    _shows_hover_highlight = False
+
     def __init__(self, app_state, pane_type: PointSelectorType, parent=None):
         super().__init__(
             app_state=app_state,

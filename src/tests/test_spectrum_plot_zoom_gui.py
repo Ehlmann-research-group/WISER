@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QMenu
 
 import pytest
 
-from wiser.gui.spectrum_plot import SpectrumPlotGeneric, generate_ticks
+from wiser.gui.spectrum_plot import ZOOM_BOX_MIN_PIXELS, SpectrumPlotGeneric, generate_ticks
 from wiser.gui.spectrum_plot_config import SpectrumPlotConfigDialog
 from wiser.raster.spectrum import NumPyArraySpectrum
 
@@ -242,6 +242,33 @@ class TestSpectrumPlotZoom(unittest.TestCase):
         self.assertFalse(self.plot.is_zoomed())
         self.assertIsNotNone(self.plot._click)
         self.assertEqual(self.plot._click.get_band_index(), 4)
+
+    def _finish_drag_at_ratio(self, ratio: float, device_px: float):
+        """
+        Box-zoom drag of device_px device pixels along both axes from data point
+        (4.0, 0.4), on a canvas whose device pixel ratio is ratio.
+        """
+        x0, y0 = self.plot._axes.transData.transform((4.0, 0.4))
+        with mock.patch.object(
+            type(self.plot._figure_canvas),
+            "device_pixel_ratio",
+            new_callable=mock.PropertyMock,
+            return_value=ratio,
+        ):
+            self.plot._zoom_press = (x0, y0)
+            self.plot._finish_zoom_box(x0 + device_px, y0 + device_px)
+
+    def test_short_drag_on_hidpi_canvas_is_a_click(self):
+        # 6 device pixels at ratio 2 are 3 logical pixels: under ZOOM_BOX_MIN_PIXELS.
+        self._finish_drag_at_ratio(2.0, 6)
+
+        self.assertFalse(self.plot.is_zoomed())
+        self.assertIsNotNone(self.plot._click)
+
+    def test_drag_on_hidpi_canvas_at_threshold_zooms(self):
+        self._finish_drag_at_ratio(2.0, 2 * ZOOM_BOX_MIN_PIXELS)
+
+        self.assertTrue(self.plot.is_zoomed())
 
     def test_x_domain_change_resets_zoom(self):
         self._zoom_drag((2.0, 0.2), (5.0, 0.5))

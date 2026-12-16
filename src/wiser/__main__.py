@@ -122,6 +122,20 @@ def qt_debug_callback(*args, **kwargs):
     logger.debug(f"qt_debug_callback:  args={args}  kwargs={kwargs}")
 
 
+# How long --smoke keeps the main window up, processing events, before closing it.
+SMOKE_MAIN_WINDOW_MS = 1000
+
+
+def _smoke_excepthook(exc_type, exc_value, exc_traceback) -> None:
+    """
+    Exit 1 on any unhandled exception during --smoke, including one raised in a Qt
+    slot or event handler, which PySide6 would otherwise print and continue past.
+    """
+    logger.critical("Smoke check failed: unhandled exception", exc_info=(exc_type, exc_value, exc_traceback))
+    logging.shutdown()
+    os._exit(1)
+
+
 def run_tests(tests: list[str]) -> int:
     # Pre-import cv2 while sys.path is still in the order established by the
     # pyi_rth_cv2 runtime hook (the bundled cv2/python-* native folder first).
@@ -189,7 +203,12 @@ def main():
     parser.add_argument(
         "--smoke",
         action="store_true",
-        help="Launch check: start Qt and show the splash, then exit 0 without opening the app.",
+        help=(
+            "Launch check: start Qt, show the splash, import the GUI, construct and show the "
+            "main window, process events briefly, close it and exit 0. A failed import or "
+            "main-window construction, an unhandled exception in a Qt slot or event handler, "
+            "or an event loop that ends before the main window closes exits 1."
+        ),
     )
     # TODO(donnie):  Provide a way to specify Qt arguments
 
@@ -291,9 +310,9 @@ def main():
         app.processEvents()
 
         if args.smoke:
-            logger.info("Smoke check passed: Qt started and splash shown; exiting 0.")
-            sys.exit(0)
+            sys.excepthook = _smoke_excepthook
 
+        smoke_passed = False
         data_files: list[str] = list(args.data_files) if args.data_files else []
 
         import_thread = WiserGuiImportThread(app)
@@ -310,12 +329,31 @@ def main():
                     wiser_ui._app_state.open_file(file_path)
             except Exception:
                 logger.exception("Failed to construct WISER main window")
-                splash.set_startup_failed(traceback.format_exc())
+                startup_failed(traceback.format_exc())
+                return
+            if args.smoke:
+                QTimer.singleShot(SMOKE_MAIN_WINDOW_MS, lambda: finish_smoke(wiser_ui))
 
         def on_import_failed(message: str) -> None:
             if app.closingDown() or splash.is_cancelled():
                 return
+            startup_failed(message)
+
+        def startup_failed(message: str) -> None:
             splash.set_startup_failed(message)
+            if args.smoke:
+                logger.error(f"Smoke check failed: WISER could not start.\n{message}")
+                app.exit(1)
+
+        def finish_smoke(wiser_ui) -> None:
+            nonlocal smoke_passed
+            if not wiser_ui.close():
+                logger.error("Smoke check failed: the main window refused to close.")
+                app.exit(1)
+                return
+            smoke_passed = True
+            print("Smoke check passed: main window constructed, shown and closed.")
+            app.exit(0)
 
         import_thread.succeeded.connect(on_import_succeeded)
         import_thread.failed.connect(on_import_failed)
@@ -326,8 +364,9 @@ def main():
         # WISER Application Initialization
 
         # If the WISER config file was created for the first time, ask the user if
-        # they would like to opt in to online bug reporting.
-        if not loaded_config:
+        # they would like to opt in to online bug reporting. --smoke does not ask:
+        # the dialog is modal and would block the check.
+        if not loaded_config and not args.smoke:
             logger.debug("WISER config not loaded.  Asking user to opt-in for " + "online bug reporting.")
             dialog = bug_reporting.BugReportingDialog()
             dialog.exec()
@@ -345,7 +384,11 @@ def main():
 
         # Command-line data files are opened in on_import_succeeded after the main window exists.
 
-        sys.exit(app.exec())
+        exit_code = app.exec()
+        if args.smoke and exit_code == 0 and not smoke_passed:
+            logger.error("Smoke check failed: the event loop ended before the main window closed.")
+            exit_code = 1
+        sys.exit(exit_code)
 
 
 if __name__ == "__main__":

@@ -32,13 +32,14 @@ fi
 
 echo "Running smoke test: $BIN --smoke"
 
-# 4. Conditionally run with or without LD_PRELOAD
+# 4. Conditionally run with or without LD_PRELOAD. A smoke run that hangs fails after
+#    300 s, the same bound as the Windows/macOS smoke steps in prod-deploy.yml.
 if [[ -n "$GOMP_PATH" ]]; then
     # ARM Fix: Preload the library into the app process only
-    xvfb-run -a env LD_PRELOAD="$GOMP_PATH" "$BIN" --smoke
+    timeout 300 xvfb-run -a env LD_PRELOAD="$GOMP_PATH" "$BIN" --smoke
 else
     # Standard Run (AMD64 or if lib not bundled)
-    xvfb-run -a "$BIN" --smoke
+    timeout 300 xvfb-run -a "$BIN" --smoke
 fi
 
 echo "Smoke test passed."
