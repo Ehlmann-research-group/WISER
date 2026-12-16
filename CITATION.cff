@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use WISER in your work, please cite it using these metadata."
+type: software
+title: "WISER: The Workbench for Imaging Spectroscopy Exploration and Research"
+abstract: >-
+  WISER is an open-source, extensible tool for visualizing and analyzing
+  spectral imaging data, with a cross-platform GUI built on Qt 6 and PySide6.
+authors:
+  - given-names: Bethany
+    family-names: Ehlmann
+    affiliation: Laboratory for Atmospheric and Space Physics, University of Colorado Boulder
+  - given-names: Matthew
+    family-names: Maclay
+    affiliation: Laboratory for Atmospheric and Space Physics, University of Colorado Boulder
+  - given-names: Joshua
+    family-names: Garcia-Kimble
+    affiliation: California Institute of Technology
+  - given-names: Donnie
+    family-names: Pinkston
+    affiliation: California Institute of Technology
+  - given-names: Rebecca
+    family-names: Greenberger
+    affiliation: California Institute of Technology
+  - name: WISER Contributors
+version: 3.1.0
+repository-code: "https://github.com/Ehlmann-research-group/WISER"
+url: "https://ehlmann-research-group.github.io/WISER/"
+license-url: "https://github.com/Ehlmann-research-group/WISER/blob/main/LICENSE"
+keywords:
+  - imaging spectroscopy
+  - hyperspectral
+  - remote sensing
+  - spectral analysis
