@@ -245,7 +245,9 @@ released.
    # On a Mac, name the architecture: make install-dev-env ENV=arm  (or ENV=intel)
 
    conda activate wiser-dev
-   cd ../src
+   cd ..
+   make generated                # generates the Qt UI and resource modules
+   cd src
    python -m wiser
 
 Full instructions, including Windows and the lockfile workflow, are in

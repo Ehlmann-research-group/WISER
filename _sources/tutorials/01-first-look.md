@@ -310,13 +310,6 @@ Three displays of one unchanged cube:
   Select **Full Linear Stretch**, or click **2.5% linear** again, to go back to
   a readable display. If you typed into **Minimum** or **Maximum**, click that
   channel's **Reset** to clear them.
-- **Known bug — swapped coordinate labels**
-  ([#779](https://github.com/Ehlmann-research-group/WISER/issues/779)). This
-  scene reads correctly, but where a dataset's CRS resolves to a standard
-  **EPSG** geographic code, as most real-world GeoTIFF and UTM products do, the
-  status bar prints the longitude with the `°N` label and the latitude with
-  `°E`. The numbers are right; the labels are swapped. Check the
-  values against the scene's known location before trusting the labels.
 - **Known bug — error reopening the stretch dialog**
   ([#780](https://github.com/Ehlmann-research-group/WISER/issues/780)). If you
   apply a stretch, then change the same view between **Grayscale** and

@@ -485,7 +485,10 @@
                 <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#setting-up-plugin-paths">Setting Up Plugin Paths</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#plugin-dependencies">Plugin Dependencies</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#logging">Logging</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#logging">Logging</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#wiser.plugins.decorators.log_exceptions"><code class="docutils literal notranslate"><span class="pre">log_exceptions()</span></code></a></li>
+</ul>
+</li>
 </ul>
             </nav>
         </div>
@@ -630,6 +633,14 @@ the WISER runtime logs. Log locations by platform:</p>
 </ul>
 <p>WISER provides a <code class="docutils literal notranslate"><span class="pre">&#64;log_exceptions</span></code> decorator that automatically logs any
 exception raised inside a decorated plugin method:</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="wiser.plugins.decorators.log_exceptions">
+<span class="sig-prename descclassname"><span class="pre">wiser.plugins.decorators.</span></span><span class="sig-name descname"><span class="pre">log_exceptions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">logger</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">logging.Logger</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#wiser.plugins.decorators.log_exceptions" title="Link to this definition">#</a></dt>
+<dd><p>A decorator to log exceptions thrown by a function, on the specified logger.
+The decorator takes one optional argument <code class="docutils literal notranslate"><span class="pre">logger</span></code>, allowing the specific
+logger to use to be specified.</p>
+</dd></dl>
+
 <div class="toctree-wrapper compound">
 </div>
 </section>
@@ -684,7 +695,10 @@ exception raised inside a decorated plugin method:</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#setting-up-plugin-paths">Setting Up Plugin Paths</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#plugin-dependencies">Plugin Dependencies</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#logging">Logging</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#logging">Logging</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#wiser.plugins.decorators.log_exceptions"><code class="docutils literal notranslate"><span class="pre">log_exceptions()</span></code></a></li>
+</ul>
+</li>
 </ul>
   </nav></div>
 

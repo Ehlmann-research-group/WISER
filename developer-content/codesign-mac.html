@@ -846,7 +846,7 @@ get detailed information about what happened during notarization.</p>
 <p>Notarization records the result on Apple’s servers; it does not change the file you
 uploaded.  Left there, Gatekeeper has to contact Apple over the network the first time a
 user launches the app.  That fails for a user who is offline or behind a captive portal,
-which is a realistic situation for the classroom and field machines WISER runs on.</p>
+which is a realistic situation for the offline and field machines WISER runs on.</p>
 <p><code class="docutils literal notranslate"><span class="pre">stapler</span></code> attaches the notarization ticket to the artifact itself, so Gatekeeper can
 validate it with no network at all:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">xcrun</span> <span class="n">stapler</span> <span class="n">staple</span> <span class="n">dist</span><span class="o">/</span><span class="n">WISER</span><span class="o">.</span><span class="n">app</span>

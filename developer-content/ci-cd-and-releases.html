@@ -710,9 +710,13 @@ bits you ship are the exact bits you tested.</p>
 uploads the tarballs as run artifacts. When you are ready to release,
 <code class="docutils literal notranslate"><span class="pre">publish-release-assets.yml</span></code> attaches the tarballs from that specific run to the release — it verifies the run succeeded and that
 the tag points at the built commit, so nothing is rebuilt at release time.</p></li>
-<li><p><strong>Windows / macOS</strong> are signed locally with the maintainer’s certificates, then uploaded
-with the canonical name via the sign scripts’ <code class="docutils literal notranslate"><span class="pre">--release-tag</span> <span class="pre">&lt;tag&gt;</span></code> option (see the
-Release Process below).</p></li>
+<li><p><strong>macOS</strong> builds are signed, notarized, and stapled by <strong>Sign macOS release assets</strong>
+(<code class="docutils literal notranslate"><span class="pre">sign-macos.yml</span></code>) from the build run’s unsigned artifacts; given a release tag, it
+attaches the signed DMGs to that release. The signing credentials live in the <code class="docutils literal notranslate"><span class="pre">release</span></code>
+environment, so a maintainer approves each run. See <a class="reference internal" href="codesign-mac.html"><span class="std std-doc">Code Signing on macOS</span></a>.</p></li>
+<li><p><strong>Windows</strong> is signed locally with the maintainer’s certificate, then uploaded with the
+canonical name via the sign script’s <code class="docutils literal notranslate"><span class="pre">--release-tag</span> <span class="pre">&lt;tag&gt;</span></code> option (see the Release
+Process below).</p></li>
 </ul>
 </section>
 <section id="backup-to-nexus">
@@ -786,9 +790,11 @@ build runs the <code class="docutils literal notranslate"><span class="pre">--sm
 only produces a tarball if it passes). Note the
 <strong>run ID</strong> — you will promote this exact run.</p></li>
 <li><p><strong>Verify locally</strong> — download the Linux tarballs from the run and test if needed. Build,
-<code class="docutils literal notranslate"><span class="pre">--test_mode</span></code>, code-sign, and clean-install-test the Windows/macOS installers locally
-(CI does not produce the signed installers). See the signing certificate requirements
-below.</p></li>
+<code class="docutils literal notranslate"><span class="pre">--test_mode</span></code>, code-sign, and clean-install-test the Windows installer locally (CI does
+not produce a signed Windows installer). Run <strong>Sign macOS release assets</strong>
+(<code class="docutils literal notranslate"><span class="pre">sign-macos.yml</span></code>) with the build <strong>run ID</strong> and no release tag, then download the
+signed DMGs from that run and clean-install-test them. See the signing certificate
+requirements below.</p></li>
 <li><p><strong>Create the release</strong> on the <em>same commit</em> you built. Publish it as a <strong>pre-release</strong>
 (see the Pre-release flag section) so it stays out of <code class="docutils literal notranslate"><span class="pre">…/releases/latest</span></code> while you
 attach and verify assets. A published pre-release also lets the publish workflow confirm
@@ -797,13 +803,21 @@ the tag matches the built commit.</p></li>
 (<code class="docutils literal notranslate"><span class="pre">publish-release-assets.yml</span></code>) with the build <strong>run ID</strong> and the release <strong>tag</strong>. It
 checks the run succeeded and that the tag points at the built commit, then attaches the
 six Linux tarballs.</p></li>
-<li><p><strong>Upload the signed Windows/macOS installers</strong> with <code class="docutils literal notranslate"><span class="pre">RELEASE_TAG=&lt;tag&gt;</span></code> so each is
-uploaded to the release with its canonical name in one step:</p>
-<p><code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">sign-mac</span> <span class="pre">LINK=&lt;artifact-url&gt;</span> <span class="pre">MAC_DIST_GITHUB_NAME=&lt;artifact-name&gt;</span> <span class="pre">RELEASE_TAG=&lt;tag&gt;</span></code>
-or <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">sign-windows</span> <span class="pre">LINK=&lt;artifact-url&gt;</span> <span class="pre">RELEASE_TAG=&lt;tag&gt;</span></code>.</p>
-<p>For signing on macOS, you must have a valid Apple Developer signing certificate tied to
-a paid Apple Developer Program account. For signing on Windows, you must have a Windows
-code signing certificate, tied to an individual or a legal entity.</p>
+<li><p><strong>Attach the signed installers.</strong></p>
+<ul class="simple">
+<li><p><strong>macOS:</strong> run <strong>Sign macOS release assets</strong> (<code class="docutils literal notranslate"><span class="pre">sign-macos.yml</span></code>) with the build
+<strong>run ID</strong> and the release <strong>tag</strong>, and approve the <code class="docutils literal notranslate"><span class="pre">release</span></code> environment deployment.
+It signs, notarizes, and staples both architectures by default and attaches the DMGs to the
+release. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">sign-mac</span> <span class="pre">LINK=&lt;artifact-url&gt;</span> <span class="pre">MAC_DIST_GITHUB_NAME=&lt;artifact-name&gt;</span> <span class="pre">RELEASE_TAG=&lt;tag&gt;</span></code> runs the same <code class="docutils literal notranslate"><span class="pre">sign_mac.py</span></code> from a Mac, as a fallback when the
+workflow cannot run.</p></li>
+<li><p><strong>Windows:</strong> <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">sign-windows</span> <span class="pre">LINK=&lt;artifact-url&gt;</span> <span class="pre">RELEASE_TAG=&lt;tag&gt;</span></code> signs the
+installer locally and uploads it to the release with its canonical name.</p></li>
+</ul>
+<p>The macOS workflow needs a valid Apple Developer ID certificate, tied to a paid Apple
+Developer Program account, stored in the <code class="docutils literal notranslate"><span class="pre">release</span></code> environment (see
+<a class="reference internal" href="codesign-mac.html"><span class="std std-doc">Code Signing on macOS</span></a>); the local fallback needs the same certificate
+in your keychain. For signing on Windows, you must have a Windows code signing
+certificate, tied to an individual or a legal entity.</p>
 <p>a. If you code-sign your own distribution, do not present it to others as an official
 WISER release unless you have been explicitly allowed to for a specific release.</p>
 <p>b. WISER has no code-signing mechanism for Linux; the Linux assets are attached unsigned.</p>
