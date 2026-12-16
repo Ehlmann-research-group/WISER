@@ -32,24 +32,49 @@ fi
 IDENT="${AD_CODESIGN_KEY_NAME}"
 ENTITLEMENTS="$(dirname "${BASH_SOURCE[0]}")/entitlements.plist"
 
+# --timestamp contacts Apple's timestamp server once per signed object, well over a
+# thousand times per bundle, so a single unanswered request is expected now and then.
+# Only that failure is retried; any other codesign error stops the script at once.
+SIGN_ATTEMPTS="${SIGN_ATTEMPTS:-6}"
+SIGN_RETRY_DELAY="${SIGN_RETRY_DELAY:-10}"
+
+sign() {
+  local attempt=1 err
+  while true; do
+    if err="$(codesign --force --options runtime --timestamp "$@" 2>&1)"; then
+      [ -n "$err" ] && echo "$err"
+      return 0
+    fi
+    echo "$err" >&2
+    if ! grep -q 'timestamp service is not available' <<<"$err"; then
+      return 1
+    fi
+    if [ "$attempt" -ge "$SIGN_ATTEMPTS" ]; then
+      echo "ERROR: Apple's timestamp service did not answer after $SIGN_ATTEMPTS attempts." >&2
+      return 1
+    fi
+    echo "Timestamp service unavailable (attempt $attempt of $SIGN_ATTEMPTS); retrying in $((SIGN_RETRY_DELAY * attempt)) s." >&2
+    sleep $((SIGN_RETRY_DELAY * attempt))
+    attempt=$((attempt + 1))
+  done
+}
+
 echo "Signing $APP with identity: $IDENT"
 
 echo "-- Signing leaf binaries (dylib, so, exec)..."
 find "$APP/Contents" -type f -print0 | xargs -0 file | grep 'Mach-O' | cut -d: -f1 |
 while read -r BIN; do
-  codesign --force --options runtime --timestamp --sign "$IDENT" "$BIN"
+  sign --sign "$IDENT" "$BIN"
 done
 
 echo "-- Signing nested bundles (Frameworks, plug-ins)..."
 find "$APP/Contents" -type d \( -name '*.framework' -o -name '*.bundle' \) |
 while read -r BND; do
-  codesign --force --options runtime --timestamp --sign "$IDENT" "$BND"
+  sign --sign "$IDENT" "$BND"
 done
 
 echo "-- Signing top-level app..."
-codesign --force --options runtime --timestamp \
-         --entitlements "$ENTITLEMENTS" \
-         --sign "$IDENT" "$APP"
+sign --entitlements "$ENTITLEMENTS" --sign "$IDENT" "$APP"
 
 echo "-- Verifying..."
 codesign --verify --strict --deep --verbose=2 "$APP"

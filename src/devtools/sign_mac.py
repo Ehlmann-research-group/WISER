@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Sequence
 
@@ -39,14 +40,15 @@ def die(msg: str, code: int = 1):
     sys.exit(code)
 
 
+def _redacted(text: str, redact: Sequence[str]) -> str:
+    for secret in redact:
+        if secret:
+            text = text.replace(secret, "***")
+    return text
+
+
 def run(cmd, redact: Sequence[str] = (), capture: bool = False, **kwargs):
-    shown = []
-    for part in cmd:
-        part = str(part)
-        for secret in redact:
-            if secret:
-                part = part.replace(secret, "***")
-        shown.append(part)
+    shown = [_redacted(str(part), redact) for part in cmd]
     print("+", " ".join(shown))
     try:
         proc = subprocess.run(
@@ -61,6 +63,55 @@ def run(cmd, redact: Sequence[str] = (), capture: bool = False, **kwargs):
         print("Exit code:", e.returncode, file=sys.stderr)
         raise
     return proc.stdout if capture else None
+
+
+# Apple's timestamp server, notary service and ticket CDN each fail transiently now and
+# then. A failure whose output contains one of these messages is retried; any other
+# failure raises on the first attempt.
+TIMESTAMP_UNAVAILABLE = ("timestamp service is not available",)
+NETWORK_ERRORS = (
+    "The network connection was lost",
+    "The request timed out",
+    "The Internet connection appears to be offline",
+    "Could not connect to the server",
+)
+# stapler reports "Record not found" while a fresh ticket is still propagating to Apple's CDN.
+TICKET_NOT_READY = ("Record not found",)
+RETRY_ATTEMPTS = 6
+RETRY_DELAY_S = 15
+
+
+def run_retrying(
+    cmd,
+    transient: Sequence[str],
+    redact: Sequence[str] = (),
+    capture: bool = False,
+    attempts: int = RETRY_ATTEMPTS,
+    delay_s: int = RETRY_DELAY_S,
+):
+    """Run ``cmd`` like :func:`run`, retrying with a linear backoff while it fails with a
+    message listed in ``transient``. Raises ``CalledProcessError`` on any other failure, or
+    once ``attempts`` transient failures have happened."""
+    shown = " ".join(_redacted(str(part), redact) for part in cmd)
+    for attempt in range(1, attempts + 1):
+        print("+", shown)
+        proc = subprocess.run(cmd, text=True, capture_output=True)
+        if not capture:
+            print(_redacted(proc.stdout, redact), end="")
+        print(_redacted(proc.stderr, redact), end="", file=sys.stderr)
+        if proc.returncode == 0:
+            return proc.stdout if capture else None
+        output = proc.stdout + proc.stderr
+        if not any(message in output for message in transient):
+            print("Command failed:", shown, file=sys.stderr)
+            print("Exit code:", proc.returncode, file=sys.stderr)
+            raise subprocess.CalledProcessError(proc.returncode, cmd, proc.stdout, proc.stderr)
+        if attempt == attempts:
+            print(f"Command failed {attempts} times with a transient error: {shown}", file=sys.stderr)
+            raise subprocess.CalledProcessError(proc.returncode, cmd, proc.stdout, proc.stderr)
+        wait = delay_s * attempt
+        print(f"Transient failure (attempt {attempt} of {attempts}); retrying in {wait} s.", file=sys.stderr)
+        time.sleep(wait)
 
 
 def ensure_tool(name: str, hint: str = ""):
@@ -153,8 +204,9 @@ def notary_flags(args) -> tuple[list[str], list[str]]:
 
 def notarize(target: Path, flags: list[str], secrets: list[str]):
     """Submit to Apple and wait. Raises unless the submission is Accepted."""
-    out = run(
+    out = run_retrying(
         ["xcrun", "notarytool", "submit", str(target), *flags, "--wait", "--output-format", "json"],
+        NETWORK_ERRORS,
         redact=secrets,
         capture=True,
     )
@@ -174,7 +226,7 @@ def notarize(target: Path, flags: list[str], secrets: list[str]):
 
 
 def staple(target: Path):
-    run(["xcrun", "stapler", "staple", str(target)])
+    run_retrying(["xcrun", "stapler", "staple", str(target)], TICKET_NOT_READY + NETWORK_ERRORS)
     run(["xcrun", "stapler", "validate", str(target)])
 
 
@@ -351,7 +403,9 @@ def main():
     dmg = app.parent / f"{stem}-macos-{arch}.dmg"
     build_dmg(app, dmg, args.app_name)
 
-    run(["codesign", "--force", "--timestamp", "--sign", args.identity, str(dmg)])
+    run_retrying(
+        ["codesign", "--force", "--timestamp", "--sign", args.identity, str(dmg)], TIMESTAMP_UNAVAILABLE
+    )
 
     if args.notarize:
         notarize(dmg, flags, secrets)

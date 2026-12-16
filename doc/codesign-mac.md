@@ -194,6 +194,14 @@ signed rather than for whatever `main` has since moved on to.
 It runs the same `src/devtools/sign_mac.py` as `make sign-mac`, so the local and CI paths
 cannot drift.
 
+Signing contacts Apple's timestamp server once per binary, and notarizing and stapling
+contact Apple again, so both scripts retry the failures Apple's services give when they
+are briefly unreachable: "The timestamp service is not available", a lost or timed-out
+connection, and stapler's "Record not found" while a new ticket propagates. Each is
+retried up to six times with a growing wait. Any other error, such as a missing identity
+or a rejected notarization, fails on the first attempt. If a run still fails on a
+timestamp or network error, wait a few minutes and use **Re-run failed jobs**.
+
 ### Required configuration
 
 The signing job runs in a **`release` environment**.  Configure that environment with a
