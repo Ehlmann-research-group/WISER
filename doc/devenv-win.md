@@ -108,10 +108,4 @@ environment has this, be warned.
 
 ## Code Signing Revisited
 
-Code signing currently occurs in the file _/install-win/win-install.nsi_. We codesign both WISER's installer and uninstaller. Here is the codesign command we use in that script:
-
-```
-'"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256 "%1"'
-```
-
-Where %1 is replaced by `WISER-3.1.0-windows-x64-setup.exe` in the install script.
+Code signing occurs in the file _/install-win/win-install.nsi_. We codesign both WISER's installer and uninstaller. Release installers are signed in CI with Azure Artifact Signing; the script can also sign with a certificate on a local USB token. See [Windows Code Signing](codesign-win.md) for both signing commands and how the script chooses between them.
