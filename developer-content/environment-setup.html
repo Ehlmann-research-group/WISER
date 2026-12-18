@@ -734,15 +734,12 @@ version are installed, they share that app-data directory.</p>
 </section>
 <section id="code-signing">
 <h4>Code Signing<a class="headerlink" href="#code-signing" title="Link to this heading">#</a></h4>
-<p>To code-sign the WISER installer, the
+<p>Code signing occurs in <em>/install-win/win-install.nsi</em>. Both the WISER installer
+and uninstaller are code-signed. Release installers are signed in CI with Azure
+Artifact Signing. To sign on your own machine with a certificate on a USB token,
+the
 <a class="reference external" href="https://developer.microsoft.com/en-us/windows/downloads/windows-10-sdk/">Windows 10 SDK</a>
-needs to be installed so that the <code class="docutils literal notranslate"><span class="pre">SignTool</span></code> utility is available. Code signing
-occurs in <em>/install-win/win-install.nsi</em>. Both the WISER installer and
-uninstaller are code-signed. The sign command used in that script is:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="s2">"C:\Program Files (x86)\Windows Kits</span><span class="se">\10\b</span><span class="s2">in</span><span class="se">\10</span><span class="s2">.0.26100.0</span><span class="se">\x64</span><span class="s2">\signtool"</span> <span class="n">sign</span> <span class="o">/</span><span class="n">sha1</span> <span class="s2">"$</span><span class="si">{SHA1_THUMBPRINT}</span><span class="s2">"</span> <span class="o">/</span><span class="n">fd</span> <span class="n">SHA256</span> <span class="o">/</span><span class="n">tr</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="n">timestamp</span><span class="o">.</span><span class="n">sectigo</span><span class="o">.</span><span class="n">com</span> <span class="o">/</span><span class="n">td</span> <span class="n">SHA256</span> <span class="s2">"%1"</span>
-</pre></div>
-</div>
-<p>where <code class="docutils literal notranslate"><span class="pre">%1</span></code> is replaced by the installer filename (e.g. <code class="docutils literal notranslate"><span class="pre">WISER-3.1.0-windows-x64-setup.exe</span></code>).</p>
+needs to be installed so that the <code class="docutils literal notranslate"><span class="pre">SignTool</span></code> utility is available.</p>
 <p>For a full walkthrough of Windows code signing — the tools you need (NSIS and
 the Windows SDK), how to configure the <code class="docutils literal notranslate"><span class="pre">signtool</span></code> path, how to find your
 certificate thumbprint, and a step-by-step explanation of how the installer
