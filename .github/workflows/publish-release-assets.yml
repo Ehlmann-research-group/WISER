@@ -3,8 +3,8 @@ name: Publish release assets
 # Attaches the Linux tarballs from a specific "Build and Smoke Test WISER" run to an
 # existing release, instead of rebuilding them at release time. The build already ran the
 # --smoke launch check per distro (a Linux leg only produces a tarball if it passed), so
-# this promotes those exact, already-checked artifacts. Windows/macOS are signed
-# locally and uploaded separately via the sign scripts' RELEASE_TAG option.
+# this promotes those exact, already-checked artifacts. Windows/macOS are signed and
+# attached separately by sign-windows.yml and sign-macos.yml.
 on:
   workflow_dispatch:
     inputs:

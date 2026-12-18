@@ -11,15 +11,19 @@ came from us.
 This document describes how WISER is code-signed on Windows, what tools you
 need installed, and how the installer script itself works.
 
+Release installers are signed in GitHub Actions with
+[Azure Artifact Signing](#signing-in-ci) and need nothing installed locally. The
+local tools and USB token described next are the fallback for when the workflow
+cannot run.
+
 Unlike macOS, Windows code-signing does not require a separate notarization
-step. You build the installer and sign it in a single `make` command, and the
-signature is embedded directly into the `.exe`.
+step: the signature is embedded directly into the `.exe`.
 
 ## Tools You Need
 
-To build and code-sign the WISER installer on Windows you need two pieces of
-software installed locally — **NSIS** and the **Windows SDK** — plus the
-physical code-signing key.
+To build and code-sign the WISER installer on your own Windows machine you need
+two pieces of software installed locally — **NSIS** and the **Windows SDK** —
+plus the physical code-signing key. The CI workflow installs its own.
 
 ### NSIS
 
@@ -51,7 +55,7 @@ your exact path and point the install script at it.
 
 ### Code-signing certificate (USB token)
 
-WISER is signed with a certificate stored on a physical USB hardware token
+Signing locally uses a certificate stored on a physical USB hardware token
 (for example a YubiKey or a SafeNet/eToken device). To sign, you must:
 
 1. Plug the USB token into your machine.
@@ -67,14 +71,50 @@ from the Windows Certificate Store at signing time, the only machine-specific
 secret you need is the thumbprint — there is nothing else to copy off of the
 original build machine.
 
-## Building and Signing
+(signing-in-ci)=
+## Signing in CI (Azure Artifact Signing)
 
-Currently, we let the `Build and Smoke Test WISER` action build the Windows
-installer, and we sign it locally by running
-`make sign-windows LINK=<link-to-windows-artifact>`. We get the link to the
-Windows artifact by right-clicking on `wiser-Windows-X64` and selecting
-_Copy Link Address_. Once the installer is signed, we upload it. See
-[CI/CD and Releases](ci-cd-and-releases.md) to learn more.
+The `Build and Smoke Test WISER` action builds an unsigned `dist/WISER` tree. The
+**Sign Windows release assets** workflow (`.github/workflows/sign-windows.yml`)
+takes that build's run ID, signs `WISER.exe`, compiles the installer with NSIS
+(which signs the uninstaller and the installer), checks all three signatures,
+and attaches the installer to the release when given a tag. See
+[CI/CD and Releases](ci-cd-and-releases.md) for where it fits in a release.
+
+The certificate comes from Azure Artifact Signing, under LASP's Azure
+subscription:
+
+| Setting | Value |
+|---|---|
+| Signing account | `LASPArtifactSigning` |
+| Certificate profile | `WISER-Public` |
+| Endpoint | `https://eus.codesigning.azure.net/` |
+| Publisher (certificate subject) | The Regents of the University of Colorado |
+
+Three things differ from a certificate on a USB token:
+
+*   **The key never leaves Microsoft.** The workflow signs in to Azure with
+    GitHub's OIDC token. Azure trusts only tokens issued to this repository's
+    `release` environment, so a run waits for a maintainer to approve the
+    deployment, and no signing secret is stored in GitHub. The IDs in the
+    workflow file identify the Azure resources; they are not credentials.
+*   **The certificate is reissued every day** and is valid for three days. It is
+    selected by account and profile name, never by thumbprint, and every
+    signature must carry a timestamp from `http://timestamp.acs.microsoft.com`,
+    or it stops verifying when that day's certificate expires.
+*   **The certificate chains to Microsoft Identity Verification Root CA 2020.**
+    Windows fetches that root through automatic root updates, so a machine with
+    root updates disabled may need it installed by its administrator.
+
+Azure access (the signer role, the GitHub identity, billing) is managed by
+LASP IT.
+
+## Building and Signing Locally
+
+When the workflow cannot run, sign on a Windows machine with the USB token by
+running `make sign-windows LINK=<link-to-windows-artifact>`. We get the link to
+the Windows artifact by right-clicking on `wiser-Windows-X64` and selecting
+_Copy Link Address_. Once the installer is signed, we upload it.
 
 You can also build and sign in a single Make target. Because building is so
 machine-dependent, however, we prefer to build on the runners using the steps
@@ -136,7 +176,9 @@ The `win-install.nsi` script needs to know where `signtool.exe` lives on your
 machine. This is set near the top of the script with a single define:
 
 ```
-!define SIGN_TOOL "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool"
+!ifndef SIGN_TOOL
+  !define SIGN_TOOL "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool"
+!endif
 ```
 
 Because the SDK version number in that path differs between machines, you will
@@ -197,12 +239,26 @@ script uses the
     binary out to `%TEMP%` and quit. The outer pass then runs that temporary
     installer, which drops a standalone `Uninstall WISER-<ver>.exe`.
 
-2.  **Sign the uninstaller.** Back in the outer pass, the script calls
-    `${SIGN_TOOL}` to code-sign the just-created uninstaller:
+2.  **Sign the uninstaller.** Back in the outer pass, the script runs
+    `${SIGN_CMD}` on the just-created uninstaller. Which command that is
+    depends on the defines passed to `makensis`:
 
-    ```
-    "${SIGN_TOOL}" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256 "%TEMP%\Uninstall WISER-<ver>.exe"
-    ```
+    *   `AZURE_SIGNING_DLIB` and `AZURE_SIGNING_METADATA` (the CI workflow):
+
+        ```
+        "${SIGN_TOOL}" sign /fd SHA256 /tr http://timestamp.acs.microsoft.com /td SHA256 /dlib "${AZURE_SIGNING_DLIB}" /dmdf "${AZURE_SIGNING_METADATA}" "%TEMP%\Uninstall WISER-<ver>.exe"
+        ```
+
+        The dlib is Microsoft's signtool plug-in for Artifact Signing, and the
+        metadata file names the endpoint, account, and certificate profile.
+
+    *   `SHA1_THUMBPRINT` (a USB token, via `make`):
+
+        ```
+        "${SIGN_TOOL}" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256 "%TEMP%\Uninstall WISER-<ver>.exe"
+        ```
+
+    With neither, the script `!error`s out.
 
 3.  **Build the real installer.** The outer pass continues, packaging the
     frozen `dist\WISER` tree, the icon, and the now-signed uninstaller into the
@@ -214,14 +270,17 @@ script uses the
 
 The signing commands themselves are straightforward:
 
-*   **`sign /sha1 "${SHA1_THUMBPRINT}"`** selects the certificate by thumbprint
-    from the Windows Certificate Store (populated by the USB token's
+*   **`/dlib ... /dmdf ...`** (Azure) hands signing to the Artifact Signing
+    plug-in, which signs with the profile named in the metadata file.
+*   **`sign /sha1 "${SHA1_THUMBPRINT}"`** (USB token) selects the certificate by
+    thumbprint from the Windows Certificate Store (populated by the token's
     middleware).
 *   **`/fd SHA256`** sets the file digest algorithm to SHA-256.
-*   **`/tr http://timestamp.sectigo.com /td SHA256`** requests an RFC 3161
-    timestamp from Sectigo's timestamp server, with a SHA-256 digest, so the
-    signature stays valid after the signing certificate expires. `/td` must
-    follow `/tr`; signtool otherwise requests a SHA-1 timestamp.
+*   **`/tr <timestamp server> /td SHA256`** requests an RFC 3161 timestamp,
+    with a SHA-256 digest, so the signature stays valid after the signing
+    certificate expires. Each mode uses its certificate authority's server:
+    Microsoft's for Azure, Sectigo's for the token. `/td` must follow `/tr`;
+    signtool otherwise requests a SHA-1 timestamp.
 
 After signing, check the installer for the timestamp countersignature, using
 the full `signtool.exe` path (see [Configuring the Signtool Path](#configuring-signtool)):
@@ -236,5 +295,6 @@ uninstaller the same way: `Uninstall WISER-<ver>.exe` in the folder WISER
 installs to.
 
 Both signing commands reference the single `SIGN_TOOL` define, so updating that
-one line (see [Configuring the Signtool Path](#configuring-signtool)) is enough
-to point the whole script at your `signtool.exe`.
+one line (see [Configuring the Signtool Path](#configuring-signtool)), or passing
+`/DSIGN_TOOL=<path>` to `makensis` as the CI workflow does, is enough to point
+the whole script at your `signtool.exe`.

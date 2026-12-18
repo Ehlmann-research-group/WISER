@@ -1,0 +1,260 @@
+name: Sign Windows release assets
+
+# Builds and signs the Windows installer from an unsigned "Build and Smoke Test WISER" run.
+# Signing uses Azure Artifact Signing: the job signs in with GitHub's OIDC token, which Azure
+# accepts only from this repository's "release" environment, so no signing secret is stored
+# in GitHub and a run cannot sign until a maintainer approves the deployment.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Build run ID (from 'Build and Smoke Test WISER') to sign"
+        required: true
+      release_tag:
+        description: "Optional release tag to attach the signed installer to (leave empty to only produce an artifact)"
+        required: false
+        default: ""
+  workflow_call:
+    inputs:
+      run_id:
+        required: true
+        type: string
+      release_tag:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-windows-${{ inputs.run_id }}-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+env:
+  # Identifiers of the Azure resources, not credentials: the app registration below only
+  # trusts tokens GitHub issues to this repository's "release" environment. They are not
+  # named AZURE_*, because the dlib's DefaultAzureCredential reads those names and would
+  # try a managed identity on the runner before the Azure CLI session.
+  WISER_AZURE_TENANT_ID: b1ddd783-1dbc-446b-878f-a7b03478ea9e
+  WISER_AZURE_CLIENT_ID: 06b9ec93-25f6-4081-8087-adf790bf04fd
+  WISER_AZURE_SUBSCRIPTION_ID: 9663043b-7a3f-4a0b-b9a8-50e73a9fe0c7
+  SIGNING_ENDPOINT: https://eus.codesigning.azure.net/
+  SIGNING_ACCOUNT: LASPArtifactSigning
+  SIGNING_PROFILE: WISER-Public
+  # Must equal the common name of the certificate Azure issues for WISER-Public; the
+  # verify step fails on any other signer.
+  EXPECTED_SIGNER: The Regents of the University of Colorado
+  ARTIFACT_SIGNING_CLIENT_VERSION: 1.0.128
+
+jobs:
+  sign:
+    runs-on: windows-latest
+    environment: release
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      id-token: write   # GitHub OIDC token for the Azure sign-in
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      TAG: ${{ inputs.release_tag }}
+
+    steps:
+      - name: Verify the build run and resolve its commit
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Inputs are passed via env, so they cannot inject shell; validate their shape
+          # anyway so a typo fails immediately with a clear message.
+          [[ "${RUN_ID}" =~ ^[0-9]+$ ]] || { echo "::error::run_id must be a positive integer."; exit 1; }
+          if [ -n "${TAG}" ]; then
+            [[ "${TAG}" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::tag has unexpected characters."; exit 1; }
+          fi
+
+          read -r conclusion run_sha < <(gh api "repos/${REPO}/actions/runs/${RUN_ID}" \
+            --jq '(.conclusion // "pending") + " " + .head_sha')
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::Build run ${RUN_ID} concluded '${conclusion}', not 'success'. Refusing to sign."
+            exit 1
+          fi
+
+          # Signing an artifact under a tag that points somewhere else is how an installer
+          # ends up labelled with the wrong version, so the tag must be the built commit.
+          if [ -n "${TAG}" ]; then
+            tag_sha="$(gh api "repos/${REPO}/commits/${TAG}" --jq '.sha' 2>/dev/null || true)"
+            if [ -z "$tag_sha" ]; then
+              echo "::warning::Tag ${TAG} has no commit yet (draft release?). Skipping tag==build-commit check."
+            elif [ "$tag_sha" != "$run_sha" ]; then
+              echo "::error::Tag ${TAG} points at ${tag_sha} but run ${RUN_ID} built ${run_sha}. Refusing to sign."
+              exit 1
+            fi
+          fi
+
+          echo "sha=${run_sha}" >> "$GITHUB_OUTPUT"
+          echo "Verified run ${RUN_ID} (success, ${run_sha})."
+
+      # Checked out at the built commit so version.py and win-install.nsi match the
+      # artifact being signed rather than whatever main has moved on to.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.verify.outputs.sha }}
+
+      - name: Resolve the app version
+        id: version
+        shell: bash
+        run: echo "version=$(python src/wiser/version.py)" >> "$GITHUB_OUTPUT"
+
+      - name: Download the unsigned build
+        uses: actions/download-artifact@v4
+        with:
+          name: wiser-Windows-X64
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: dist
+
+      - name: Install the signing tools
+        id: tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          if (-not (Test-Path dist\WISER\WISER.exe)) {
+            throw "dist\WISER\WISER.exe is missing from the downloaded build."
+          }
+
+          choco install nsis -y --no-progress
+          $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) { throw "makensis.exe not found at $makensis." }
+
+          # The Artifact Signing dlib needs signtool from Windows SDK 10.0.22621 or newer.
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+          if (-not $signtool) { throw "No x64 signtool.exe found in the Windows SDK." }
+          $sdk = [version]$signtool.Directory.Parent.Name
+          if ($sdk -lt [version]"10.0.22621.0") { throw "signtool from SDK $sdk is too old for the Artifact Signing dlib." }
+          Write-Host "signtool: $($signtool.FullName)"
+
+          $pkgDir = Join-Path $env:RUNNER_TEMP "artifact-signing"
+          nuget install Microsoft.ArtifactSigning.Client -Version $env:ARTIFACT_SIGNING_CLIENT_VERSION `
+            -OutputDirectory $pkgDir -ExcludeVersion -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw "nuget install failed." }
+          $dlib = @(Get-ChildItem $pkgDir -Recurse -Filter Azure.CodeSigning.Dlib.dll |
+            Where-Object { $_.Directory.Name -eq "x64" })
+          if ($dlib.Count -ne 1) { throw "Expected one x64 Azure.CodeSigning.Dlib.dll, found $($dlib.Count)." }
+          Write-Host "dlib: $($dlib[0].FullName)"
+
+          $metadata = Join-Path $env:RUNNER_TEMP "artifact-signing-metadata.json"
+          @{
+            Endpoint               = $env:SIGNING_ENDPOINT
+            CodeSigningAccountName = $env:SIGNING_ACCOUNT
+            CertificateProfileName = $env:SIGNING_PROFILE
+          } | ConvertTo-Json | Set-Content -Encoding utf8 $metadata
+
+          "makensis=$makensis" >> $env:GITHUB_OUTPUT
+          "signtool=$($signtool.FullName)" >> $env:GITHUB_OUTPUT
+          "dlib=$($dlib[0].FullName)" >> $env:GITHUB_OUTPUT
+          "metadata=$metadata" >> $env:GITHUB_OUTPUT
+
+      # The dlib authenticates through the Azure CLI session this step creates.
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.WISER_AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.WISER_AZURE_TENANT_ID }}
+          subscription-id: ${{ env.WISER_AZURE_SUBSCRIPTION_ID }}
+
+      # WISER.exe is what an AppLocker/WDAC publisher rule checks at launch, so it is signed
+      # before NSIS packages it.
+      - name: Sign WISER.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & "${{ steps.tools.outputs.signtool }}" sign /v /fd SHA256 `
+            /tr http://timestamp.acs.microsoft.com /td SHA256 `
+            /dlib "${{ steps.tools.outputs.dlib }}" /dmdf "${{ steps.tools.outputs.metadata }}" `
+            dist\WISER\WISER.exe
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed on WISER.exe." }
+
+      - name: Build and sign the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          # makensis signs the uninstaller mid-build and the installer at !finalize, both
+          # through the SIGN_CMD that these defines select in win-install.nsi.
+          & "${{ steps.tools.outputs.makensis }}" /NOCD `
+            "/DWISER_VERSION=${{ steps.version.outputs.version }}" `
+            "/DSIGN_TOOL=${{ steps.tools.outputs.signtool }}" `
+            "/DAZURE_SIGNING_DLIB=${{ steps.tools.outputs.dlib }}" `
+            "/DAZURE_SIGNING_METADATA=${{ steps.tools.outputs.metadata }}" `
+            install-win\win-install.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed." }
+
+      - name: Verify the signatures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ steps.version.outputs.version }}"
+          $files = @(
+            "dist\WISER\WISER.exe",
+            (Join-Path $env:TEMP "Uninstall WISER-$version.exe"),
+            "WISER-$version-windows-x64-setup.exe"
+          )
+          foreach ($f in $files) {
+            if (-not (Test-Path $f)) { throw "Expected signed file not found: $f" }
+            & "${{ steps.tools.outputs.signtool }}" verify /pa /v $f
+            if ($LASTEXITCODE -ne 0) { throw "signtool verify failed on $f." }
+
+            # The certificate is valid for three days, so a signature without a timestamp
+            # stops verifying almost immediately.
+            $sig = Get-AuthenticodeSignature $f
+            if ($sig.Status -ne "Valid") { throw "$f signature status is $($sig.Status)." }
+            if (-not $sig.TimeStamperCertificate) { throw "$f has no timestamp." }
+            $signer = $sig.SignerCertificate.GetNameInfo("SimpleName", $false)
+            if ($signer -ne $env:EXPECTED_SIGNER) {
+              throw "$f is signed by '$signer', expected '$env:EXPECTED_SIGNER'."
+            }
+            Write-Host "OK  $f  ($($sig.SignerCertificate.Subject))"
+          }
+
+      - name: Upload the signed installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: wiser-windows-x64-signed
+          path: WISER-*-windows-x64-setup.exe
+          if-no-files-found: error
+
+  attach:
+    # Split out so the signing job, which can reach the signing key, never has write
+    # access to the repository.
+    needs: sign
+    if: inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ inputs.release_tag }}
+    steps:
+      - name: Download the signed installer
+        uses: actions/download-artifact@v4
+        with:
+          name: wiser-windows-x64-signed
+          path: signed
+
+      - name: Attach it to the release
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(signed/WISER-*-windows-x64-setup.exe)
+          if [ "${#assets[@]}" -ne 1 ]; then
+            echo "::error::Expected one signed installer, found ${#assets[@]}."
+            exit 1
+          fi
+          gh release upload "${TAG}" "${assets[@]}" --clobber -R "${REPO}"
+          echo "Attached ${assets[0]} to ${TAG}."
