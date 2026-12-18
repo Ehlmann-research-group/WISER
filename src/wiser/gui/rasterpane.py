@@ -1099,30 +1099,32 @@ class RasterPane(QWidget):
                 roi_menu = menu.addMenu(roi.get_name())
 
                 act = roi_menu.addAction(self.tr("Edit ROI information..."))
-                act.triggered.connect(lambda checked: self._on_edit_roi_info(roi=roi))
+                act.triggered.connect(lambda checked, roi=roi: self._on_edit_roi_info(roi=roi))
 
                 act = roi_menu.addAction(self.tr("Show ROI average spectrum"))
                 act.triggered.connect(
-                    lambda checked: self._on_show_roi_avg_spectrum(roi=roi, rasterview=rasterview)
+                    lambda checked, roi=roi: self._on_show_roi_avg_spectrum(roi=roi, rasterview=rasterview)
                 )
 
                 roi_menu.addSeparator()
 
                 act = roi_menu.addAction(self.tr("Make ROI into mask"))
                 act.triggered.connect(
-                    lambda checked: self._on_make_roi_into_mask(roi=roi, rasterview=rasterview)
+                    lambda checked, roi=roi: self._on_make_roi_into_mask(roi=roi, rasterview=rasterview)
                 )
 
                 roi_menu.addSeparator()
 
                 act = roi_menu.addAction(self.tr("Export ROI..."))
                 act.triggered.connect(
-                    lambda checked: self._on_export_region_of_interest(roi=roi, rasterview=rasterview)
+                    lambda checked, roi=roi: self._on_export_region_of_interest(
+                        roi=roi, rasterview=rasterview
+                    )
                 )
 
                 act = roi_menu.addAction(self.tr("Export all spectra in ROI..."))
                 act.triggered.connect(
-                    lambda checked: self._on_export_roi_pixel_spectra(roi=roi, rasterview=rasterview)
+                    lambda checked, roi=roi: self._on_export_roi_pixel_spectra(roi=roi, rasterview=rasterview)
                 )
 
                 # Add plugin menu items
@@ -1141,20 +1143,22 @@ class RasterPane(QWidget):
                     roi_menu.addSeparator()
                     act = roi_menu.addAction(self.tr(f"Edit selection {sel_index} geometry"))
                     act.triggered.connect(
-                        lambda checked: self._on_edit_roi_selection_geometry(
+                        lambda checked, roi=roi, sel_index=sel_index: self._on_edit_roi_selection_geometry(
                             roi=roi, sel_index=sel_index, rasterview=rasterview
                         )
                     )
 
                     act = roi_menu.addAction(self.tr(f"Delete selection {sel_index} from ROI..."))
                     act.triggered.connect(
-                        lambda checked: self._on_delete_roi_selection_geometry(roi=roi, sel_index=sel_index)
+                        lambda checked, roi=roi, sel_index=sel_index: self._on_delete_roi_selection_geometry(
+                            roi=roi, sel_index=sel_index
+                        )
                     )
 
                 roi_menu.addSeparator()
 
                 act = roi_menu.addAction(self.tr("Delete Region of Interest..."))
-                act.triggered.connect(lambda checked: self._on_delete_roi(roi=roi))
+                act.triggered.connect(lambda checked, roi=roi: self._on_delete_roi(roi=roi))
 
     def _context_menu_add_end_items(self, menu, rasterview):
         """
