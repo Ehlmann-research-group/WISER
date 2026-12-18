@@ -231,17 +231,12 @@ version are installed, they share that app-data directory.
 
 #### Code Signing
 
-To code-sign the WISER installer, the
+Code signing occurs in _/install-win/win-install.nsi_. Both the WISER installer
+and uninstaller are code-signed. Release installers are signed in CI with Azure
+Artifact Signing. To sign on your own machine with a certificate on a USB token,
+the
 [Windows 10 SDK](https://developer.microsoft.com/en-us/windows/downloads/windows-10-sdk/)
-needs to be installed so that the `SignTool` utility is available. Code signing
-occurs in _/install-win/win-install.nsi_. Both the WISER installer and
-uninstaller are code-signed. The sign command used in that script is:
-
-```
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256 "%1"
-```
-
-where `%1` is replaced by the installer filename (e.g. `WISER-3.1.0-windows-x64-setup.exe`).
+needs to be installed so that the `SignTool` utility is available.
 
 For a full walkthrough of Windows code signing — the tools you need (NSIS and
 the Windows SDK), how to configure the `signtool` path, how to find your

@@ -24,18 +24,23 @@ ManifestDPIAware True
   !error "ERROR:  WISER_VERSION must be defined on NSIS command-line with /D option"
 !endif
 
-!ifndef SHA1_THUMBPRINT
-  !error "ERROR:  SHA1_THUMBPRINT must be defined on NSIS command-line with /D option"
-!endif
-
 ; Path to signtool.exe (from the Windows SDK) used to code-sign the installer
 ; and uninstaller. The Windows SDK version number embedded in this path
-; (e.g. 10.0.26100.0) will differ between machines, so you will likely need to
-; change this to match the signtool location on your own machine.
+; (e.g. 10.0.26100.0) will differ between machines, so either change it to match
+; the signtool location on your own machine or pass /DSIGN_TOOL=<path>.
 ;
 ; For help finding your signtool path, see the "Configuring the Signtool Path"
 ; section of the Windows code-signing guide: doc/codesign-win.md
-!define SIGN_TOOL "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool"
+!ifndef SIGN_TOOL
+  !define SIGN_TOOL "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool"
+!endif
+
+; Publisher name written to the uninstall registry keys. It matches the subject of
+; the Azure Artifact Signing certificate, so Add/Remove Programs and the signature
+; name the same publisher.
+!define PUBLISHER "The Regents of the University of Colorado"
+; Publisher written by installers built before the move to Azure Artifact Signing.
+!define LEGACY_PUBLISHER "California Institute of Technology"
 
 !define APP_BASENAME "WISER"
 !define APP_DIRNAME "${APP_BASENAME}-${WISER_VERSION}"
@@ -68,7 +73,20 @@ Var SkipDirectoryPage
   ; it is invoked, will just write the uninstaller to some location, and then exit.
 
   !echo "Performing inner invocation..."
-  !makensis '/NOCD /DINNER /DWISER_VERSION="${WISER_VERSION}" /DSHA1_THUMBPRINT="${SHA1_THUMBPRINT}" "install-win\win-install.nsi"' = 0
+  ; The signing command, chosen by which defines are on the command line:
+  ;   AZURE_SIGNING_DLIB + AZURE_SIGNING_METADATA - Azure Artifact Signing (CI).
+  ;     The certificate is reissued daily, so it is selected by the account and
+  ;     profile in the metadata file, never by thumbprint.
+  ;   SHA1_THUMBPRINT - a certificate on a local USB token.
+  !ifdef AZURE_SIGNING_DLIB & AZURE_SIGNING_METADATA
+    !define SIGN_CMD '"${SIGN_TOOL}" sign /fd SHA256 /tr http://timestamp.acs.microsoft.com /td SHA256 /dlib "${AZURE_SIGNING_DLIB}" /dmdf "${AZURE_SIGNING_METADATA}"'
+  !else ifdef SHA1_THUMBPRINT
+    !define SIGN_CMD '"${SIGN_TOOL}" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256'
+  !else
+    !error "ERROR:  Define AZURE_SIGNING_DLIB and AZURE_SIGNING_METADATA, or SHA1_THUMBPRINT, on the NSIS command-line with /D"
+  !endif
+
+  !makensis '/NOCD /DINNER /DWISER_VERSION="${WISER_VERSION}" "install-win\win-install.nsi"' = 0
 
   ; So now run that installer we just created as %TEMP%\tempinstaller.exe.  Since it
   ; calls quit the return value isn't zero.
@@ -78,7 +96,7 @@ Var SkipDirectoryPage
   ; That will have written an uninstaller binary for us.  Now we sign it with your
   ; favorite code signing tool.
 
-  !system '"${SIGN_TOOL}" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256 "%TEMP%\${UNINSTALL_EXE_NAME}"' = 0
+  !system '${SIGN_CMD} "%TEMP%\${UNINSTALL_EXE_NAME}"' = 0
 
   ; Good.  Now we can carry on writing the real installer.
 
@@ -117,7 +135,7 @@ Var SkipDirectoryPage
 FunctionEnd
 
 !ifndef INNER
-!finalize '"${SIGN_TOOL}" sign /sha1 "${SHA1_THUMBPRINT}" /fd SHA256 /tr http://timestamp.sectigo.com /td SHA256 "%1"' = 0
+!finalize '${SIGN_CMD} "%1"' = 0
 !endif
 
 ;--------------------------------
@@ -302,12 +320,16 @@ Section "Install"
     ReadRegStr $0 HKCU "${REGKEY_UNINSTALL}" "DisplayName"
     ReadRegStr $1 HKCU "${REGKEY_UNINSTALL}" "Publisher"
   ${EndIf}
+  ; LogicLib evaluates ${AndIf}/${OrIf} left to right with no precedence, so the
+  ; publisher alternatives are nested inside the name check.
   ${If} "$0" == "${APP_DIRNAME}"
-    ${AndIf} "$1" == "California Institute of Technology"
-    MessageBox MB_ICONEXCLAMATION|MB_OKCANCEL|MB_DEFBUTTON2 \
-      "${APP_DIRNAME} is already installed. Installing without first uninstalling will mess with application registry keys.$\r$\n$\r$\nPress OK to continue with this installation or Cancel to stop." \
-      IDOK +2 IDCANCEL 0
-    Quit
+    ${If} "$1" == "${PUBLISHER}"
+    ${OrIf} "$1" == "${LEGACY_PUBLISHER}"
+      MessageBox MB_ICONEXCLAMATION|MB_OKCANCEL|MB_DEFBUTTON2 \
+        "${APP_DIRNAME} is already installed. Installing without first uninstalling will mess with application registry keys.$\r$\n$\r$\nPress OK to continue with this installation or Cancel to stop." \
+        IDOK +2 IDCANCEL 0
+      Quit
+    ${EndIf}
   ${EndIf}
 
   ; If the current target directory already contains a WISER uninstaller, run it first.
@@ -350,8 +372,8 @@ Section "Install"
   IntFmt $0 "0x%08X" $0
   ${If} $InstallScope == "all"
     WriteRegStr HKLM "${REGKEY_UNINSTALL}" "DisplayName" "${APP_DIRNAME}"
-    WriteRegStr HKLM "${REGKEY_UNINSTALL}" "Publisher" "California Institute of Technology"
-    WriteRegStr HKLM "${REGKEY_UNINSTALL}" "RegCompany" "California Institute of Technology"
+    WriteRegStr HKLM "${REGKEY_UNINSTALL}" "Publisher" "${PUBLISHER}"
+    WriteRegStr HKLM "${REGKEY_UNINSTALL}" "RegCompany" "${PUBLISHER}"
     WriteRegStr HKLM "${REGKEY_UNINSTALL}" "DisplayVersion" "${WISER_VERSION}"
     WriteRegStr HKLM "${REGKEY_UNINSTALL}" "DisplayIcon" "$\"$INSTDIR\wiser.ico$\""
     WriteRegStr HKLM "${REGKEY_UNINSTALL}" "UninstallString" "$\"$INSTDIR\${UNINSTALL_EXE_NAME}$\""
@@ -359,8 +381,8 @@ Section "Install"
     WriteRegDWORD HKLM "${REGKEY_UNINSTALL}" "EstimatedSize" "$0"
   ${Else}
     WriteRegStr HKCU "${REGKEY_UNINSTALL}" "DisplayName" "${APP_DIRNAME}"
-    WriteRegStr HKCU "${REGKEY_UNINSTALL}" "Publisher" "California Institute of Technology"
-    WriteRegStr HKCU "${REGKEY_UNINSTALL}" "RegCompany" "California Institute of Technology"
+    WriteRegStr HKCU "${REGKEY_UNINSTALL}" "Publisher" "${PUBLISHER}"
+    WriteRegStr HKCU "${REGKEY_UNINSTALL}" "RegCompany" "${PUBLISHER}"
     WriteRegStr HKCU "${REGKEY_UNINSTALL}" "DisplayVersion" "${WISER_VERSION}"
     WriteRegStr HKCU "${REGKEY_UNINSTALL}" "DisplayIcon" "$\"$INSTDIR\wiser.ico$\""
     WriteRegStr HKCU "${REGKEY_UNINSTALL}" "UninstallString" "$\"$INSTDIR\${UNINSTALL_EXE_NAME}$\""

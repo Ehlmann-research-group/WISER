@@ -77,8 +77,10 @@ variable and a relaunch.
 
 ## Application identity
 
-The Caltech-era identifiers — the `edu.caltech.gps.WISER` bundle id, the
-`QSettings("Caltech", ...)` organization, and the Windows installer Publisher — are
-deliberately unchanged. Renaming them breaks code signing and app identity or orphans
-every existing user's settings. Flag any diff that changes them; do not suggest
-modernizing them.
+The Caltech-era identifiers — the `edu.caltech.gps.WISER` bundle id and the
+`QSettings("Caltech", ...)` organization — are deliberately unchanged. Renaming them breaks
+code signing and app identity or orphans every existing user's settings. Flag any diff that
+changes them; do not suggest modernizing them. The Windows installer Publisher
+(`PUBLISHER` in `install-win/win-install.nsi`) matches the signing certificate's subject;
+the installer's existing-install check must keep accepting `LEGACY_PUBLISHER`, the name
+older installers wrote.

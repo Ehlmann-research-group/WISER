@@ -80,9 +80,10 @@ core functionality was packaged correctly.
 
 It is important to note that these build artifacts still
 need some more work done to them in order to become our
-distributables. The Windows artifact needs to be code-signed
-then packaged into an installer. The MacOS artifacts
-need to be packaged into a .dmg and code-signed.
+distributables. The Windows artifact is packaged into an
+installer and code-signed by `sign-windows.yml`, and the macOS
+artifacts are packaged into a .dmg and code-signed by
+`sign-macos.yml` (see the Release Process below).
 
 ### "Production" Testing
 
@@ -129,6 +130,9 @@ build WISER and run the `--test_mode` locally. This is useful to find build bugs
 This github action is under .github\workflows\prod-deploy.yml .
 
 #### Deployment Test Signing
+
+Release installers are signed by the `sign-windows.yml` and `sign-macos.yml` workflows
+(see the Release Process below). The make targets in this section are the local fallback.
 
 The good thing about the pipeline in the Deployment Tests section
 is that we can deploy directly from it. Since the artifacts from these tests were
@@ -192,9 +196,11 @@ bits you ship are the exact bits you tested.
   (`sign-macos.yml`) from the build run's unsigned artifacts; given a release tag, it
   attaches the signed DMGs to that release. The signing credentials live in the `release`
   environment, so a maintainer approves each run. See [Code Signing on macOS](codesign-mac.md).
-- **Windows** is signed locally with the maintainer's certificate, then uploaded with the
-  canonical name via the sign script's `--release-tag <tag>` option (see the Release
-  Process below).
+- **Windows** installers are built and signed by **Sign Windows release assets**
+  (`sign-windows.yml`) from the build run's unsigned artifact, using Azure Artifact
+  Signing; given a release tag, it attaches the signed installer to that release. It runs
+  in the `release` environment, so a maintainer approves each run. See
+  [Windows Code Signing](codesign-win.md).
 
 ### Backup to Nexus
 
@@ -272,12 +278,11 @@ release time, so what ships is exactly what you tested.
    only produces a tarball if it passes). Note the
    **run ID** — you will promote this exact run.
 
-4. **Verify locally** — download the Linux tarballs from the run and test if needed. Build,
-   `--test_mode`, code-sign, and clean-install-test the Windows installer locally (CI does
-   not produce a signed Windows installer). Run **Sign macOS release assets**
+4. **Verify locally** — download the Linux tarballs from the run and test if needed. Run
+   **Sign Windows release assets** (`sign-windows.yml`) and **Sign macOS release assets**
    (`sign-macos.yml`) with the build **run ID** and no release tag, then download the
-   signed DMGs from that run and clean-install-test them. See the signing certificate
-   requirements below.
+   signed installer and DMGs from those runs and clean-install-test them. See the signing
+   certificate requirements below.
 
 5. **Create the release** on the *same commit* you built. Publish it as a **pre-release**
    (see the Pre-release flag section) so it stays out of `…/releases/latest` while you
@@ -297,14 +302,20 @@ release time, so what ships is exactly what you tested.
      release. `make sign-mac LINK=<artifact-url> MAC_DIST_GITHUB_NAME=<artifact-name>
      RELEASE_TAG=<tag>` runs the same `sign_mac.py` from a Mac, as a fallback when the
      workflow cannot run.
-   - **Windows:** `make sign-windows LINK=<artifact-url> RELEASE_TAG=<tag>` signs the
-     installer locally and uploads it to the release with its canonical name.
+   - **Windows:** run **Sign Windows release assets** (`sign-windows.yml`) with the build
+     **run ID** and the release **tag**, and approve the `release` environment deployment.
+     It signs `WISER.exe`, builds and signs the installer with Azure Artifact Signing, checks
+     the signatures, and attaches the installer to the release.
+     `make sign-windows LINK=<artifact-url> RELEASE_TAG=<tag>` signs the installer on a
+     Windows machine with a USB-token certificate, as a fallback when the workflow cannot run.
 
    The macOS workflow needs a valid Apple Developer ID certificate, tied to a paid Apple
    Developer Program account, stored in the `release` environment (see
    [Code Signing on macOS](codesign-mac.md)); the local fallback needs the same certificate
-   in your keychain. For signing on Windows, you must have a Windows code signing
-   certificate, tied to an individual or a legal entity.
+   in your keychain. The Windows workflow needs no stored secret: it signs in to LASP's
+   Azure Artifact Signing account from the `release` environment (see
+   [Windows Code Signing](codesign-win.md)). The local Windows fallback needs a Windows
+   code signing certificate on a USB token.
 
    a. If you code-sign your own distribution, do not present it to others as an official
    WISER release unless you have been explicitly allowed to for a specific release.
