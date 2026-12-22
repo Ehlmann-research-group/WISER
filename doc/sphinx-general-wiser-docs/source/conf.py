@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.abspath("../../../src"))
 project = "WISER"
 copyright = "2019-2026, California Institute of Technology and Regents of the University of Colorado"
 author = "Ehlmann Research Group"
-release = "3.1.0"
+release = "3.1.1"
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

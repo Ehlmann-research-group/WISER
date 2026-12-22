@@ -22,8 +22,8 @@ authors:
     family-names: Greenberger
     affiliation: California Institute of Technology
   - name: WISER Contributors
-version: 3.1.0
-date-released: "2026-12-16"
+version: 3.1.1
+date-released: "2026-12-22"
 doi: 10.5281/zenodo.25300286
 identifiers:
   - type: doi

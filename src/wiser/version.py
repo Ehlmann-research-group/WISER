@@ -1,5 +1,5 @@
-VERSION = "3.1.0"
-RELEASE_DATE = "2026-12-17"
+VERSION = "3.1.1"
+RELEASE_DATE = "2026-12-22"
 
 
 if __name__ == "__main__":
