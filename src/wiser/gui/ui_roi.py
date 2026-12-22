@@ -40,15 +40,15 @@ def get_picked_roi_selections(roi, coord, pick_block: Optional[QRect] = None) ->
     """
     Returns the indexes of the ROI's selections picked by the raster coordinate
     coord.  When zoomed out, several raster pixels are drawn within one screen
-    pixel; pick_block is that block of raster pixels, and a multi-pixel
-    selection is also picked if any of its pixels lies in it.
+    pixel; pick_block is that block of raster pixels, and a multi-pixel or
+    polygon selection is also picked if any of its pixels lies in it.
     """
     picked = []
     for index, sel in enumerate(roi.get_selections()):
         if sel.is_picked_by(coord) or (
             pick_block is not None
-            and isinstance(sel, MultiPixelSelection)
-            and any(pick_block.contains(p) for p in sel.get_pixels())
+            and isinstance(sel, (MultiPixelSelection, PolygonSelection))
+            and any(pick_block.contains(x, y) for x, y in sel.get_all_pixels())
         ):
             picked.append(index)
 

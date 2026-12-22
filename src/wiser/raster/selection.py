@@ -288,9 +288,13 @@ class PolygonSelection(Selection):
 
         return QRect(x_min, y_min, x_max - x_min, y_max - y_min)
 
-    def is_picked_by(self, coord):
-        # TODO(donnie):  Implement proper polygon picking
-        return self.get_bounding_box().contains(coord)
+    def is_picked_by(self, coord: QPoint) -> bool:
+        """
+        Returns True if coord is one of the polygon's rasterized pixels.  Its
+        bounding box is not enough: adjacent polygons' boxes overlap, so a click
+        inside one would also pick its neighbors.
+        """
+        return coord.toTuple() in self.get_all_pixels()
 
     def get_rasterized_polygon(self) -> RasterizedPolygon:
         """
