@@ -201,6 +201,8 @@ bits you ship are the exact bits you tested.
   Signing; given a release tag, it attaches the signed installer to that release. It runs
   in the `release` environment, so a maintainer approves each run. See
   [Windows Code Signing](codesign-win.md).
+- **Release** (`release.yml`) runs all three from one dispatch, after checking the run, the
+  release and the version, and reports any asset the release is missing.
 
 ### Backup to Nexus
 
@@ -289,23 +291,29 @@ release time, so what ships is exactly what you tested.
    attach and verify assets. A published pre-release also lets the publish workflow confirm
    the tag matches the built commit.
 
-6. **Attach the Linux assets** — run **Publish release assets**
-   (`publish-release-assets.yml`) with the build **run ID** and the release **tag**. It
-   checks the run succeeded and that the tag points at the built commit, then attaches the
-   six Linux tarballs.
+6. **Attach every asset** — run **Release** (`release.yml`) with the build **run ID** and
+   the release **tag**. Its preflight job checks, before anything is signed, that the run is
+   a successful **Build and Smoke Test WISER** run, that the release is published (not a
+   draft), that the tag points at the built commit, and that the tag is `v` followed by the
+   version in `version.py`. It then runs the three workflows below in parallel; approve the
+   two `release` environment deployments (macOS and Windows) when they appear. A final
+   summary job lists the nine expected assets and fails if any is missing.
 
-7. **Attach the signed installers.**
+7. **Retry a single platform** if one fails, by dispatching its workflow alone with the
+   same **run ID** and **tag**. Each re-checks the run and the tag, and replaces its own
+   assets on the release.
 
-   - **macOS:** run **Sign macOS release assets** (`sign-macos.yml`) with the build
-     **run ID** and the release **tag**, and approve the `release` environment deployment.
-     It signs, notarizes, and staples both architectures by default and attaches the DMGs to the
-     release. `make sign-mac LINK=<artifact-url> MAC_DIST_GITHUB_NAME=<artifact-name>
+   - **Linux:** **Publish release assets** (`publish-release-assets.yml`) checks the run
+     succeeded and that the tag points at the built commit, then attaches the six Linux
+     tarballs.
+   - **macOS:** **Sign macOS release assets** (`sign-macos.yml`) signs, notarizes, and
+     staples both architectures by default and attaches the DMGs to the release.
+     `make sign-mac LINK=<artifact-url> MAC_DIST_GITHUB_NAME=<artifact-name>
      RELEASE_TAG=<tag>` runs the same `sign_mac.py` from a Mac, as a fallback when the
      workflow cannot run.
-   - **Windows:** run **Sign Windows release assets** (`sign-windows.yml`) with the build
-     **run ID** and the release **tag**, and approve the `release` environment deployment.
-     It signs `WISER.exe`, builds and signs the installer with Azure Artifact Signing, checks
-     the signatures, and attaches the installer to the release.
+   - **Windows:** **Sign Windows release assets** (`sign-windows.yml`) signs `WISER.exe`,
+     builds and signs the installer with Azure Artifact Signing, checks the signatures, and
+     attaches the installer to the release.
      `make sign-windows LINK=<artifact-url> RELEASE_TAG=<tag>` signs the installer on a
      Windows machine with a USB-token certificate, as a fallback when the workflow cannot run.
 

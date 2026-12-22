@@ -109,6 +109,28 @@ Three things differ from a certificate on a USB token:
 Azure access (the signer role, the GitHub identity, billing) is managed by
 LASP IT.
 
+### When the Azure sign-in fails
+
+The workflow signs in as the **WISER Git Hub** app registration (client ID
+`06b9ec93-25f6-4081-8087-adf790bf04fd`). Azure accepts the GitHub token only
+when it matches the app's federated credential, which must read exactly:
+
+| Field | Value |
+|---|---|
+| Issuer | `https://token.actions.githubusercontent.com` |
+| Subject | `repo:Ehlmann-research-group/WISER:environment:release` |
+| Audience | `api://AzureADTokenExchange` |
+
+If the **Sign in to Azure** step fails with `AADSTS700213` (no matching
+federated identity record), compare the subject quoted in the error with the
+credential's subject. The portal's *GitHub Actions* scenario builds the subject
+from the organization and repository IDs
+(`repo:Ehlmann-research-group@71520690/WISER@313465544:environment:release`),
+but GitHub sends that form only when the organization opts in to ID-based
+subject claims; by default it sends the name-based form above. Edit the
+credential's subject to the name-based form, or add a credential with the
+*Other issuer* scenario and type the three values in.
+
 ## Building and Signing Locally
 
 When the workflow cannot run, sign on a Windows machine with the USB token by
