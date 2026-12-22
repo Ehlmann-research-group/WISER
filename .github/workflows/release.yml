@@ -1,0 +1,194 @@
+name: Release
+
+# Attaches every release asset from one "Build and Smoke Test WISER" run to one release:
+# the Linux tarballs (publish-release-assets.yml), the signed macOS DMGs (sign-macos.yml)
+# and the signed Windows installer (sign-windows.yml). It builds nothing and does not take
+# the release live: build and test first, and clear the pre-release flag by hand afterwards
+# (that is what starts the Nexus backup).
+#
+# The preflight job checks the run, the release and the version before anything is signed,
+# so a mistake fails here rather than after a maintainer has approved a signing job. Each
+# called workflow keeps its own checks and can still be dispatched alone to retry one
+# platform.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Build run ID (from 'Build and Smoke Test WISER') to release"
+        required: true
+      tag:
+        description: "Release tag, v<version in src/wiser/version.py> (the release must be published as a pre-release)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      TAG: ${{ inputs.tag }}
+    outputs:
+      sha: ${{ steps.run.outputs.sha }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check the build run and the release
+        id: run
+        run: |
+          set -euo pipefail
+
+          [[ "${RUN_ID}" =~ ^[0-9]+$ ]] || { echo "::error::run_id must be a positive integer."; exit 1; }
+          [[ "${TAG}" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::tag has unexpected characters."; exit 1; }
+
+          read -r conclusion run_sha path < <(gh api "repos/${REPO}/actions/runs/${RUN_ID}" \
+            --jq '(.conclusion // "pending") + " " + .head_sha + " " + .path')
+          if [ "$path" != ".github/workflows/prod-deploy.yml" ]; then
+            echo "::error::Run ${RUN_ID} is from ${path}, not 'Build and Smoke Test WISER' (prod-deploy.yml)."
+            exit 1
+          fi
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::Build run ${RUN_ID} concluded '${conclusion}', not 'success'."
+            exit 1
+          fi
+
+          # A draft release has no tag yet, which would make the called workflows skip their
+          # tag == built-commit check, so the release must be published.
+          if ! release="$(gh release view "${TAG}" -R "${REPO}" --json isDraft,isPrerelease \
+              --jq '"\(.isDraft) \(.isPrerelease)"' 2>/dev/null)"; then
+            echo "::error::No release for tag ${TAG}. Create it on the built commit and publish it as a pre-release."
+            exit 1
+          fi
+          read -r is_draft is_prerelease <<< "$release"
+          if [ "$is_draft" = "true" ]; then
+            echo "::error::Release ${TAG} is a draft. Publish it as a pre-release first."
+            exit 1
+          fi
+          if [ "$is_prerelease" != "true" ]; then
+            echo "::warning::Release ${TAG} is already live (not a pre-release); its assets will be replaced in place."
+          fi
+
+          tag_sha="$(gh api "repos/${REPO}/commits/${TAG}" --jq '.sha')"
+          if [ "$tag_sha" != "$run_sha" ]; then
+            echo "::error::Tag ${TAG} points at ${tag_sha} but run ${RUN_ID} built ${run_sha}."
+            exit 1
+          fi
+
+          echo "sha=${run_sha}" >> "$GITHUB_OUTPUT"
+          echo "Run ${RUN_ID} succeeded and built ${run_sha}, which ${TAG} points at."
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+
+      # Every asset is named from version.py at the built commit, never from the tag, so a
+      # tag that disagrees with it would publish assets under another version's name.
+      - name: Check the tag matches version.py
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(python3 src/wiser/version.py)"
+          if [ "${TAG}" != "v${version}" ]; then
+            echo "::error::Tag ${TAG} does not match version.py (${version}); expected v${version}."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Releasing WISER ${version} as ${TAG}."
+
+  linux:
+    needs: preflight
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/publish-release-assets.yml
+    with:
+      run_id: ${{ inputs.run_id }}
+      tag: ${{ inputs.tag }}
+
+  macos:
+    needs: preflight
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/sign-macos.yml
+    # The signing credentials are secrets; without inherit they arrive empty.
+    secrets: inherit
+    with:
+      run_id: ${{ inputs.run_id }}
+      arch: both
+      release_tag: ${{ inputs.tag }}
+
+  windows:
+    needs: preflight
+    permissions:
+      contents: write
+      actions: read
+      id-token: write   # GitHub OIDC token for the Azure sign-in
+    uses: ./.github/workflows/sign-windows.yml
+    with:
+      run_id: ${{ inputs.run_id }}
+      release_tag: ${{ inputs.tag }}
+
+  summary:
+    # Runs even when a platform failed, to report which assets the release is missing.
+    needs: [preflight, linux, macos, windows]
+    if: always() && needs.preflight.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      VERSION: ${{ needs.preflight.outputs.version }}
+    steps:
+      - name: Check every asset is on the release
+        run: |
+          set -euo pipefail
+
+          expected=("WISER-${VERSION}-windows-x64-setup.exe"
+                    "WISER-${VERSION}-macos-arm64.dmg"
+                    "WISER-${VERSION}-macos-x64.dmg")
+          for distro in ubuntu2004 debian12 fedora39; do
+            for arch in x64 arm64; do
+              expected+=("WISER-${VERSION}-linux-${distro}-${arch}.tar.gz")
+            done
+          done
+
+          attached="$(gh release view "${TAG}" -R "${REPO}" --json assets --jq '.assets[].name')"
+          missing=0
+          {
+            echo "## ${TAG} assets"
+            echo
+            echo "| Asset | On the release |"
+            echo "|---|---|"
+            for name in "${expected[@]}"; do
+              if grep -qxF "$name" <<< "$attached"; then
+                echo "| \`${name}\` | yes |"
+              else
+                echo "| \`${name}\` | **missing** |"
+                missing=$((missing + 1))
+              fi
+            done
+            echo
+            if [ "$missing" -eq 0 ]; then
+              echo "All ${#expected[@]} assets are attached. Finish the release notes, then clear the pre-release flag to go live."
+            else
+              echo "${missing} asset(s) missing. Re-run the failed platform's job, or dispatch its workflow alone."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::${missing} of ${#expected[@]} expected assets are missing from ${TAG}."
+            exit 1
+          fi
+          echo "All ${#expected[@]} assets are attached to ${TAG}."

@@ -14,12 +14,20 @@ on:
       tag:
         description: "Release tag to attach the Linux assets to (the release must already exist)"
         required: true
+  workflow_call:
+    inputs:
+      run_id:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: publish-release-assets-${{ github.event.inputs.tag }}
+  group: publish-release-assets-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -31,8 +39,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      RUN_ID: ${{ github.event.inputs.run_id }}
-      TAG: ${{ github.event.inputs.tag }}
+      RUN_ID: ${{ inputs.run_id }}
+      TAG: ${{ inputs.tag }}
     steps:
       - name: Verify the build run succeeded and matches the tag
         run: |
