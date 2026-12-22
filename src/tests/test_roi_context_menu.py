@@ -1,6 +1,7 @@
 """
 Each ROI submenu of the main view's context menu acts on the ROI it is titled with,
-and each "selection N" item on selection N, when one right-click picks several.
+and each "selection N" item on selection N, when one right-click picks several; and
+a right-click on a polygon ROI lists only the ROIs whose pixels include the click.
 """
 
 from unittest import mock
@@ -15,7 +16,7 @@ from PySide6.QtWidgets import QMenu
 
 from test_utils.test_model import WiserTestModel
 from wiser.raster.roi import RegionOfInterest
-from wiser.raster.selection import RectangleSelection
+from wiser.raster.selection import PolygonSelection, RectangleSelection
 
 pytestmark = [pytest.mark.functional]
 
@@ -90,3 +91,18 @@ def test_selection_items_act_on_their_own_selection(test_model):
         assert edit["_on_edit_roi_selection_geometry"].call_args.kwargs["sel_index"] == sel_index
         delete = _trigger(test_model, [actions[f"Delete selection {sel_index} from ROI..."]])
         assert delete["_on_delete_roi_selection_geometry"].call_args.kwargs["sel_index"] == sel_index
+
+
+def test_adjacent_polygons_are_picked_by_their_pixels_not_their_bounding_boxes(test_model):
+    # Two triangles splitting one square along its diagonal: both bounding boxes are
+    # the whole square, so bounding-box picking listed both wherever you clicked.
+    for name, corners in (
+        ("upper", [(2, 2), (16, 2), (2, 16)]),
+        ("lower", [(16, 2), (16, 16), (2, 16)]),
+    ):
+        roi = RegionOfInterest(name=name)
+        roi.add_selection(PolygonSelection([QPoint(*c) for c in corners]))
+        test_model.app_state.add_roi(roi)
+
+    assert list(_roi_submenu_actions(test_model, (4, 4))) == ["upper"]
+    assert list(_roi_submenu_actions(test_model, (14, 14))) == ["lower"]
