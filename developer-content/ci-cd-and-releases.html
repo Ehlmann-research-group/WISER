@@ -722,6 +722,8 @@ environment, so a maintainer approves each run. See <a class="reference internal
 Signing; given a release tag, it attaches the signed installer to that release. It runs
 in the <code class="docutils literal notranslate"><span class="pre">release</span></code> environment, so a maintainer approves each run. See
 <a class="reference internal" href="codesign-win.html"><span class="std std-doc">Windows Code Signing</span></a>.</p></li>
+<li><p><strong>Release</strong> (<code class="docutils literal notranslate"><span class="pre">release.yml</span></code>) runs all three from one dispatch, after checking the run, the
+release and the version, and reports any asset the release is missing.</p></li>
 </ul>
 </section>
 <section id="backup-to-nexus">
@@ -803,21 +805,27 @@ certificate requirements below.</p></li>
 (see the Pre-release flag section) so it stays out of <code class="docutils literal notranslate"><span class="pre">…/releases/latest</span></code> while you
 attach and verify assets. A published pre-release also lets the publish workflow confirm
 the tag matches the built commit.</p></li>
-<li><p><strong>Attach the Linux assets</strong> — run <strong>Publish release assets</strong>
-(<code class="docutils literal notranslate"><span class="pre">publish-release-assets.yml</span></code>) with the build <strong>run ID</strong> and the release <strong>tag</strong>. It
-checks the run succeeded and that the tag points at the built commit, then attaches the
-six Linux tarballs.</p></li>
-<li><p><strong>Attach the signed installers.</strong></p>
+<li><p><strong>Attach every asset</strong> — run <strong>Release</strong> (<code class="docutils literal notranslate"><span class="pre">release.yml</span></code>) with the build <strong>run ID</strong> and
+the release <strong>tag</strong>. Its preflight job checks, before anything is signed, that the run is
+a successful <strong>Build and Smoke Test WISER</strong> run, that the release is published (not a
+draft), that the tag points at the built commit, and that the tag is <code class="docutils literal notranslate"><span class="pre">v</span></code> followed by the
+version in <code class="docutils literal notranslate"><span class="pre">version.py</span></code>. It then runs the three workflows below in parallel; approve the
+two <code class="docutils literal notranslate"><span class="pre">release</span></code> environment deployments (macOS and Windows) when they appear. A final
+summary job lists the nine expected assets and fails if any is missing.</p></li>
+<li><p><strong>Retry a single platform</strong> if one fails, by dispatching its workflow alone with the
+same <strong>run ID</strong> and <strong>tag</strong>. Each re-checks the run and the tag, and replaces its own
+assets on the release.</p>
 <ul class="simple">
-<li><p><strong>macOS:</strong> run <strong>Sign macOS release assets</strong> (<code class="docutils literal notranslate"><span class="pre">sign-macos.yml</span></code>) with the build
-<strong>run ID</strong> and the release <strong>tag</strong>, and approve the <code class="docutils literal notranslate"><span class="pre">release</span></code> environment deployment.
-It signs, notarizes, and staples both architectures by default and attaches the DMGs to the
-release. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">sign-mac</span> <span class="pre">LINK=&lt;artifact-url&gt;</span> <span class="pre">MAC_DIST_GITHUB_NAME=&lt;artifact-name&gt;</span> <span class="pre">RELEASE_TAG=&lt;tag&gt;</span></code> runs the same <code class="docutils literal notranslate"><span class="pre">sign_mac.py</span></code> from a Mac, as a fallback when the
+<li><p><strong>Linux:</strong> <strong>Publish release assets</strong> (<code class="docutils literal notranslate"><span class="pre">publish-release-assets.yml</span></code>) checks the run
+succeeded and that the tag points at the built commit, then attaches the six Linux
+tarballs.</p></li>
+<li><p><strong>macOS:</strong> <strong>Sign macOS release assets</strong> (<code class="docutils literal notranslate"><span class="pre">sign-macos.yml</span></code>) signs, notarizes, and
+staples both architectures by default and attaches the DMGs to the release.
+<code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">sign-mac</span> <span class="pre">LINK=&lt;artifact-url&gt;</span> <span class="pre">MAC_DIST_GITHUB_NAME=&lt;artifact-name&gt;</span> <span class="pre">RELEASE_TAG=&lt;tag&gt;</span></code> runs the same <code class="docutils literal notranslate"><span class="pre">sign_mac.py</span></code> from a Mac, as a fallback when the
 workflow cannot run.</p></li>
-<li><p><strong>Windows:</strong> run <strong>Sign Windows release assets</strong> (<code class="docutils literal notranslate"><span class="pre">sign-windows.yml</span></code>) with the build
-<strong>run ID</strong> and the release <strong>tag</strong>, and approve the <code class="docutils literal notranslate"><span class="pre">release</span></code> environment deployment.
-It signs <code class="docutils literal notranslate"><span class="pre">WISER.exe</span></code>, builds and signs the installer with Azure Artifact Signing, checks
-the signatures, and attaches the installer to the release.
+<li><p><strong>Windows:</strong> <strong>Sign Windows release assets</strong> (<code class="docutils literal notranslate"><span class="pre">sign-windows.yml</span></code>) signs <code class="docutils literal notranslate"><span class="pre">WISER.exe</span></code>,
+builds and signs the installer with Azure Artifact Signing, checks the signatures, and
+attaches the installer to the release.
 <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">sign-windows</span> <span class="pre">LINK=&lt;artifact-url&gt;</span> <span class="pre">RELEASE_TAG=&lt;tag&gt;</span></code> signs the installer on a
 Windows machine with a USB-token certificate, as a fallback when the workflow cannot run.</p></li>
 </ul>
