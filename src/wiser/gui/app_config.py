@@ -6,9 +6,10 @@ import enum
 import json
 import os
 import platform
+import re
 import warnings
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from wiser import version
 
@@ -104,6 +105,57 @@ def get_wiser_config_dir() -> str:
         used.  Note that a warning is output if the platform is not Linux.
     """
     return get_app_data_dir()
+
+
+_VERSION_RE = re.compile(r"^(\d+)\.(\d+)(?:\.(\d+))?(?:(a|b|rc)(\d+))?$")
+_PRE_RELEASE_RANK = {"a": 0, "b": 1, "rc": 2, None: 3}
+
+
+def _version_key(text: str) -> Optional[tuple]:
+    """
+    Returns a sortable key for a WISER version such as 3.1.0 or 3.0b0, where a
+    pre-release sorts before its release, or None if text is not a version.
+    """
+    m = _VERSION_RE.match(text)
+    if m is None:
+        return None
+    major, minor, patch, pre, pre_num = m.groups()
+    return (int(major), int(minor), int(patch or 0), _PRE_RELEASE_RANK[pre], int(pre_num or 0))
+
+
+def find_previous_config(data_dir: Optional[str] = None) -> Optional[str]:
+    """
+    Returns the wiser-conf.json of the newest WISER version older than this one,
+    or None if there is none.
+
+    Each version keeps its own app-data directory (see get_app_data_dir), named
+    like this version's with another version number, so the earlier versions'
+    directories are this one's siblings.  Newer versions are ignored, so
+    running an older WISER never picks up settings it may not understand.
+    """
+    data_dir = data_dir or get_app_data_dir()
+    parent, name = os.path.split(os.path.normpath(data_dir))
+    if not name.endswith(version.VERSION):
+        return None
+    prefix = name[: -len(version.VERSION)]
+    current = _version_key(version.VERSION)
+    if current is None:
+        return None
+
+    candidates = []
+    try:
+        entries = os.listdir(parent)
+    except OSError:
+        return None
+    for entry in entries:
+        if not entry.startswith(prefix):
+            continue
+        key = _version_key(entry[len(prefix) :])
+        conf = os.path.join(parent, entry, "wiser-conf.json")
+        if key is not None and key < current and os.path.isfile(conf):
+            candidates.append((key, conf))
+
+    return max(candidates)[1] if candidates else None
 
 
 def check_create_wiser_config_dir():
@@ -254,6 +306,32 @@ class ApplicationConfig:
         self._load_defaults()
         for key, value in file_conf.items():
             self.set(key, value)
+
+    def carry_forward(self, config_path: str) -> None:
+        """
+        Load the settings an earlier WISER version saved at config_path, keeping
+        only the options this version defines, except general.version.  An
+        option this version does not know, or a value that no longer converts
+        to its option's type, is dropped and keeps its default; options the
+        earlier version did not have also keep their defaults.  Raises like
+        load() if the file cannot be read.
+        """
+        with open(config_path) as f:
+            file_conf = json.load(f)
+        if not isinstance(file_conf, dict):
+            raise ValueError("Loaded configuration must be a Python dict")
+
+        self._load_defaults()
+        for key, value in file_conf.items():
+            if not isinstance(key, str):
+                continue
+            option = key.strip().lower()
+            if option not in self.DEFAULTS or option == "general.version":
+                continue
+            try:
+                self.set(option, value)
+            except (TypeError, ValueError):
+                self.set(option, self.DEFAULTS[option][1])
 
     def save(self, config_path: str) -> None:
         """

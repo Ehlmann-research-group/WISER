@@ -35,8 +35,11 @@ covered by CI. Review these diffs as interface changes even when they look inter
 ## User configuration
 
 - `wiser-conf.json` lives in a **per-version** app-data directory from
-  `get_wiser_config_dir()`, so a new version starts from defaults rather than inheriting
-  a stale schema. Do not suggest a shared location.
+  `get_wiser_config_dir()`, so a new version never reads a stale schema in place. Do not
+  suggest a shared location. On a version's first run, `__main__` seeds its file from the
+  newest earlier version's (`find_previous_config`) through
+  `ApplicationConfig.carry_forward`, which keeps only options in `DEFAULTS` and falls
+  back to the default for a value that no longer converts.
 - Every key needs an entry in `ApplicationConfig.DEFAULTS` with its type; the loader
   coerces against that type. A key read without a default returns nothing useful, and a
   type change silently reinterprets existing values.

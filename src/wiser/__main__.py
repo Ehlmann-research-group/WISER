@@ -47,6 +47,7 @@ faulthandler.enable()
 from wiser.gui.app_config import (
     get_wiser_config_dir,
     check_create_wiser_config_dir,
+    find_previous_config,
     resource_path,
     ApplicationConfig,
 )
@@ -259,6 +260,21 @@ def main():
             logger.info("Renaming bad WISER config file and creating new config.")
             error_conf_path = os.path.join(config_path, "wiser-conf.json.error")
             os.replace(wiser_conf_path, error_conf_path)
+
+    elif args.config_path is None:
+        # First run of this version: start from the newest earlier version's
+        # settings, so an upgrade keeps the user's choices (including their
+        # bug-reporting answer, so they are not asked again).
+        previous_conf_path = find_previous_config()
+        if previous_conf_path is not None:
+            try:
+                config.carry_forward(previous_conf_path)
+                config.save(wiser_conf_path)
+                loaded_config = True
+                logger.info(f"Carried WISER settings forward from {previous_conf_path}")
+            except Exception:
+                logger.exception(f"Couldn't carry WISER settings forward from {previous_conf_path}")
+                config = ApplicationConfig()
 
     if not loaded_config:
         # The config file couldn't be loaded, either because it doesn't

@@ -180,9 +180,10 @@ If an earlier version of WISER is installed:
 - Each version keeps its preferences and log in its own folder named for the
   version (``%LOCALAPPDATA%\WISER-<version>`` on Windows,
   ``~/Library/WISER-<version>`` on macOS, ``~/.wiser-<version>`` on Linux).
-  A new version starts with default preferences; set them again in
-  **Preferences**. The 3.1b0 preview reports its version as 3.0b0 and shares
-  the 3.0b0 folder.
+  The first time a new version starts, it copies the preferences of the newest
+  earlier version you have run; a preference the new version no longer has is
+  left behind, and a new one starts at its default. The 3.1b0 preview reports
+  its version as 3.0b0 and shares the 3.0b0 folder.
 - On Windows the new version installs alongside the earlier one, in its own
   ``WISER-<version>`` folder with its own Start menu entry. Uninstall the
   earlier one from **Settings** > **Apps** when you no longer need it.
