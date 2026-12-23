@@ -299,6 +299,12 @@ release time, so what ships is exactly what you tested.
    two `release` environment deployments (macOS and Windows) when they appear. A final
    summary job lists the nine expected assets and fails if any is missing.
 
+   GitHub often has no macOS arm64 runner free, and cancels a job it cannot start within
+   about 15 minutes ("The job was not acquired by Runner of type hosted"). Release then
+   queues the macOS builds that never started again, up to three more times, and each
+   retry asks for a new `release` approval. A macOS build that fails after starting is
+   not retried.
+
 7. **Retry a single platform** if one fails, by dispatching its workflow alone with the
    same **run ID** and **tag**. Each re-checks the run and the tag, and replaces its own
    assets on the release.

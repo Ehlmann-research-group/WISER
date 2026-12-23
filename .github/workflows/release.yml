@@ -127,6 +127,115 @@ jobs:
       arch: both
       release_tag: ${{ inputs.tag }}
 
+  # GitHub cancels a job it cannot find a runner for after about 15 minutes, which macOS
+  # arm64 runners hit often. Each check below re-queues only the builds that failed that
+  # way, up to three more times; any other failure stops the retries. Every retry waits
+  # for a new release-environment approval.
+  macos-check-1:
+    needs: [preflight, macos]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && contains(fromJSON('["failure", "cancelled"]'), needs.macos.result) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read   # list this run's jobs
+      checks: read    # read why a job failed
+    outputs:
+      arch: ${{ steps.decide.outputs.arch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          PREFIXES: macos
+        run: .github/scripts/macos-retry-arch.sh
+
+  macos-retry-1:
+    needs: macos-check-1
+    if: ${{ !cancelled() && needs.macos-check-1.outputs.arch != '' }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/sign-macos.yml
+    secrets: inherit
+    with:
+      run_id: ${{ inputs.run_id }}
+      arch: ${{ needs.macos-check-1.outputs.arch }}
+      release_tag: ${{ inputs.tag }}
+
+  macos-check-2:
+    needs: [preflight, macos-retry-1]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && contains(fromJSON('["failure", "cancelled"]'), needs.macos-retry-1.result) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read   # list this run's jobs
+      checks: read    # read why a job failed
+    outputs:
+      arch: ${{ steps.decide.outputs.arch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          PREFIXES: macos macos-retry-1
+        run: .github/scripts/macos-retry-arch.sh
+
+  macos-retry-2:
+    needs: macos-check-2
+    if: ${{ !cancelled() && needs.macos-check-2.outputs.arch != '' }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/sign-macos.yml
+    secrets: inherit
+    with:
+      run_id: ${{ inputs.run_id }}
+      arch: ${{ needs.macos-check-2.outputs.arch }}
+      release_tag: ${{ inputs.tag }}
+
+  macos-check-3:
+    needs: [preflight, macos-retry-2]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && contains(fromJSON('["failure", "cancelled"]'), needs.macos-retry-2.result) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read   # list this run's jobs
+      checks: read    # read why a job failed
+    outputs:
+      arch: ${{ steps.decide.outputs.arch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          PREFIXES: macos macos-retry-1 macos-retry-2
+        run: .github/scripts/macos-retry-arch.sh
+
+  macos-retry-3:
+    needs: macos-check-3
+    if: ${{ !cancelled() && needs.macos-check-3.outputs.arch != '' }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/sign-macos.yml
+    secrets: inherit
+    with:
+      run_id: ${{ inputs.run_id }}
+      arch: ${{ needs.macos-check-3.outputs.arch }}
+      release_tag: ${{ inputs.tag }}
+
   windows:
     needs: preflight
     permissions:
@@ -140,7 +249,7 @@ jobs:
 
   summary:
     # Runs even when a platform failed, to report which assets the release is missing.
-    needs: [preflight, linux, macos, windows]
+    needs: [preflight, linux, macos, macos-retry-1, macos-retry-2, macos-retry-3, windows]
     if: always() && needs.preflight.result == 'success'
     runs-on: ubuntu-latest
     permissions:
