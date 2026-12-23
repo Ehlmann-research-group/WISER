@@ -154,3 +154,38 @@ def test_shell_gives_up_after_the_last_attempt(fake_app):
     assert proc.returncode != 0
     assert calls == 6
     assert "did not answer after 6 attempts" in proc.stderr
+
+
+def test_dmg_holds_the_app_beside_an_applications_link(tmp_path):
+    app = tmp_path / "WISER.app"
+    (app / "Contents").mkdir(parents=True)
+    (app / "Contents" / "Info.plist").write_text("plist")
+    dmg = tmp_path / "WISER-3.1.1-macos-arm64.dmg"
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        if cmd[1] == "create":
+            src = Path(cmd[cmd.index("-srcfolder") + 1])
+            seen["entries"] = sorted(p.name for p in src.iterdir())
+            seen["link"] = os.readlink(src / "Applications")
+            seen["plist"] = (src / "WISER.app" / "Contents" / "Info.plist").read_text()
+
+    with mock.patch.object(sign_mac, "run", side_effect=fake_run):
+        sign_mac.build_dmg(app, dmg, "WISER")
+
+    assert seen == {"entries": ["Applications", "WISER.app"], "link": "/Applications", "plist": "plist"}
+    # The app is back where it was and the staging folder is gone.
+    assert (app / "Contents" / "Info.plist").read_text() == "plist"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["WISER.app"]
+
+
+def test_dmg_build_restores_the_app_when_hdiutil_fails(tmp_path):
+    app = tmp_path / "WISER.app"
+    app.mkdir()
+    dmg = tmp_path / "WISER-3.1.1-macos-x64.dmg"
+
+    with mock.patch.object(sign_mac, "run", side_effect=subprocess.CalledProcessError(1, ["hdiutil"])):
+        with pytest.raises(subprocess.CalledProcessError):
+            sign_mac.build_dmg(app, dmg, "WISER")
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["WISER.app"]

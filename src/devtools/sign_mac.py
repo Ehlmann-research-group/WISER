@@ -231,10 +231,38 @@ def staple(target: Path):
 
 
 def build_dmg(app: Path, dmg: Path, volname: str):
+    """Build a compressed DMG holding the app beside a link to /Applications, so opening
+    it shows the user where to drag WISER, and dragging replaces an older WISER.app.
+
+    The app is moved into a staging folder for hdiutil and moved back afterwards: a
+    rename, so the signed and stapled bundle is never copied or changed.
+    """
     tmp_dmg = dmg.with_name("tmp.dmg")
-    run(
-        ["hdiutil", "create", str(tmp_dmg), "-ov", "-volname", volname, "-fs", "HFS+", "-srcfolder", str(app)]
-    )
+    staging = dmg.with_name(f"{dmg.stem}-staging")
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir()
+    staged_app = staging / app.name
+    app.rename(staged_app)
+    try:
+        (staging / "Applications").symlink_to("/Applications")
+        run(
+            [
+                "hdiutil",
+                "create",
+                str(tmp_dmg),
+                "-ov",
+                "-volname",
+                volname,
+                "-fs",
+                "HFS+",
+                "-srcfolder",
+                str(staging),
+            ]
+        )
+    finally:
+        staged_app.rename(app)
+        shutil.rmtree(staging)
     if dmg.exists():
         dmg.unlink()
     run(["hdiutil", "convert", str(tmp_dmg), "-format", "UDZO", "-o", str(dmg)])

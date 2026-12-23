@@ -102,11 +102,11 @@ Step 2: Install and open WISER
 macOS
 ^^^^^
 
-1. Double-click the downloaded ``.dmg`` file. A Finder window opens showing the
-   WISER application.
-2. Drag **WISER** into your **Applications** folder (for example onto
-   **Applications** in the Finder sidebar). Run WISER from Applications, not
-   from the disk image window.
+1. Double-click the downloaded ``.dmg`` file. A Finder window opens showing
+   **WISER** and a shortcut to your **Applications** folder.
+2. Drag **WISER** onto the **Applications** shortcut. If an earlier WISER is
+   there, choose **Replace**. Run WISER from Applications, not from the disk
+   image window.
 3. Eject the disk image (click the eject button next to it in the Finder
    sidebar). You can then delete the ``.dmg``.
 4. Open **WISER** from your Applications folder, Launchpad or Spotlight.
