@@ -343,6 +343,8 @@ def main():
                 splash.finish_and_show_main(wiser_ui)
                 for file_path in data_files:
                     wiser_ui._app_state.open_file(file_path)
+                if not args.smoke and args.test_mode is None:
+                    wiser_ui.start_update_check()
             except Exception:
                 logger.exception("Failed to construct WISER main window")
                 startup_failed(traceback.format_exc())

@@ -189,6 +189,12 @@ If an earlier version of WISER is installed:
   earlier one from **Settings** > **Apps** when you no longer need it.
 - On macOS, dragging the new WISER into Applications replaces the earlier one.
 
+Once a day WISER asks GitHub for the newest release. When one is newer than
+yours, a **WISER <version> is available** link appears at the right of the
+status bar; click it to open the release page. The request sends nothing but
+your WISER version. To turn it off, clear **Check GitHub once a day for a newer
+WISER release** in **Preferences**.
+
 You are ready to start the :doc:`Tutorials <tutorials/index>`. Their data comes
 from the WISER source repository, not the installer; the tutorials page says
 how to get it.

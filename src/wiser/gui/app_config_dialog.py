@@ -212,6 +212,7 @@ class AppConfigDialog(QDialog):
         self._ui.ckbox_online_bug_reporting.setChecked(
             self._app_state.get_config("general.online_bug_reporting")
         )
+        self._ui.ckbox_check_for_updates.setChecked(self._app_state.get_config("general.check_for_updates"))
 
         # ==============================
         # Visible-Light group-box
@@ -797,6 +798,7 @@ class AppConfigDialog(QDialog):
             "general.online_bug_reporting",
             self._ui.ckbox_online_bug_reporting.isChecked(),
         )
+        self._app_state.set_config("general.check_for_updates", self._ui.ckbox_check_for_updates.isChecked())
 
         # ==============================
         # Visible-Light group-box

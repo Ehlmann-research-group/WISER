@@ -49,7 +49,7 @@
        <item row="3" column="0">
         <widget class="QGroupBox" name="gbox_error_reporting">
          <property name="title">
-          <string>Error Reporting</string>
+          <string>Error Reporting and Updates</string>
          </property>
          <layout class="QGridLayout" name="gridLayout_8">
           <item row="1" column="0">
@@ -75,6 +75,13 @@
            <widget class="QCheckBox" name="ckbox_online_bug_reporting">
             <property name="text">
              <string>Send WISER exceptions and crashes to BugSnag</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QCheckBox" name="ckbox_check_for_updates">
+            <property name="text">
+             <string>Check GitHub once a day for a newer WISER release</string>
             </property>
            </widget>
           </item>
@@ -554,6 +561,7 @@
  <tabstops>
   <tabstop>cbox_color_scheme</tabstop>
   <tabstop>ckbox_online_bug_reporting</tabstop>
+  <tabstop>ckbox_check_for_updates</tabstop>
   <tabstop>ledit_red_wavelength</tabstop>
   <tabstop>ledit_green_wavelength</tabstop>
   <tabstop>ledit_blue_wavelength</tabstop>

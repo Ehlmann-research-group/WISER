@@ -111,7 +111,7 @@ _VERSION_RE = re.compile(r"^(\d+)\.(\d+)(?:\.(\d+))?(?:(a|b|rc)(\d+))?$")
 _PRE_RELEASE_RANK = {"a": 0, "b": 1, "rc": 2, None: 3}
 
 
-def _version_key(text: str) -> Optional[tuple]:
+def version_key(text: str) -> Optional[tuple]:
     """
     Returns a sortable key for a WISER version such as 3.1.0 or 3.0b0, where a
     pre-release sorts before its release, or None if text is not a version.
@@ -138,7 +138,7 @@ def find_previous_config(data_dir: Optional[str] = None) -> Optional[str]:
     if not name.endswith(version.VERSION):
         return None
     prefix = name[: -len(version.VERSION)]
-    current = _version_key(version.VERSION)
+    current = version_key(version.VERSION)
     if current is None:
         return None
 
@@ -150,7 +150,7 @@ def find_previous_config(data_dir: Optional[str] = None) -> Optional[str]:
     for entry in entries:
         if not entry.startswith(prefix):
             continue
-        key = _version_key(entry[len(prefix) :])
+        key = version_key(entry[len(prefix) :])
         conf = os.path.join(parent, entry, "wiser-conf.json")
         if key is not None and key < current and os.path.isfile(conf):
             candidates.append((key, conf))
@@ -191,6 +191,10 @@ class ApplicationConfig:
         # General properties - these are all scalars
         "general.version": (str, version.VERSION),
         "general.online_bug_reporting": (bool, False),
+        # Ask GitHub at most once a day for the newest release (see update_check.py).
+        "general.check_for_updates": (bool, True),
+        "general.last_update_check": (str, ""),  # ISO-8601 UTC time of the last check
+        "general.latest_known_version": (str, ""),  # newest release that check found
         "general.color_scheme": (str, "SYSTEM"),  # SYSTEM | LIGHT | DARK
         "general.red_wavelength_nm": (int, 700),
         "general.green_wavelength_nm": (int, 530),

@@ -61,6 +61,7 @@ from .activity_monitor_button import ActivityMonitorButton
 from .app_config import ApplicationConfig, get_wiser_config_dir
 from .app_config_dialog import AppConfigDialog
 from .app_state import ApplicationState
+from .update_check import RELEASES_PAGE, UpdateChecker
 from .bandmath_dialog import BandMathDialog
 from .context_pane import ContextPane
 from .dockable import DockablePane
@@ -769,6 +770,33 @@ class DataVisualizerApp(QMainWindow):
         """Shows the "About WISER" dialog in the user interface."""
         about = AboutDialog(self)
         about.exec()
+
+    def start_update_check(self) -> None:
+        """
+        Starts the check for a newer WISER release (see update_check.py). Called by the
+        launcher once the window is shown, never by tests or --smoke, so they make no
+        network request.
+        """
+        self._update_checker = UpdateChecker(
+            self._app_state.config(),
+            lambda: self._app_state.config().save(os.path.join(self._config_path, "wiser-conf.json")),
+            parent=self,
+        )
+        self._update_checker.update_available.connect(self._show_update_available)
+        self._update_checker.start()
+
+    def _show_update_available(self, new_version: str) -> None:
+        """Shows a status-bar link to the release page of a newer WISER."""
+        text = self.tr('<a href="{0}">WISER {1} is available</a>').format(RELEASES_PAGE, new_version)
+        label = getattr(self, "_update_label", None)
+        if label is None:
+            label = QLabel(self)
+            label.setTextFormat(Qt.RichText)
+            label.setOpenExternalLinks(True)
+            label.setToolTip(self.tr("Open the WISER release page. Turn this off in Preferences."))
+            self.statusBar().insertPermanentWidget(0, label)
+            self._update_label = label
+        label.setText(text)
 
     def show_wiser_manual(self, evt):
         """Shows the WISER manual in a web browser."""
