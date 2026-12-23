@@ -45,22 +45,21 @@ concurrency:
 
 jobs:
   sign:
-    # Signing is arch-independent, so both bundles are signed on the same runner type.
+    # Signing is arch-independent, so one runner signs both bundles, in parallel: most of
+    # the time is spent waiting on Apple's notary service, which the two builds share.
+    # One job also means one runner to wait for and one approval.
     runs-on: macos-15
     environment: release
     timeout-minutes: 120
     permissions:
       contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: ${{ fromJSON(inputs.arch == 'both' && '["arm64","x64"]' || format('["{0}"]', inputs.arch)) }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       RUN_ID: ${{ inputs.run_id }}
       TAG: ${{ inputs.release_tag }}
+      ARCHES: ${{ inputs.arch == 'both' && 'arm64 x64' || inputs.arch }}
 
     steps:
       - name: Verify the build run and resolve its commit
@@ -74,6 +73,7 @@ jobs:
           if [ -n "${TAG}" ]; then
             [[ "${TAG}" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::tag has unexpected characters."; exit 1; }
           fi
+          [[ "${ARCHES}" =~ ^(arm64 x64|arm64|x64)$ ]] || { echo "::error::arch must be both, arm64 or x64."; exit 1; }
 
           read -r conclusion run_sha < <(gh api "repos/${REPO}/actions/runs/${RUN_ID}" \
             --jq '(.conclusion // "pending") + " " + .head_sha')
@@ -107,22 +107,25 @@ jobs:
         id: version
         run: echo "version=$(python3 src/wiser/version.py)" >> "$GITHUB_OUTPUT"
 
-      - name: Download the unsigned app bundle
-        uses: actions/download-artifact@v4
-        with:
-          name: wiser-macOS-${{ matrix.arch == 'arm64' && 'ARM64' || 'X64' }}
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ github.token }}
-          path: dist
-
-      - name: Verify the checksum and unpack
+      # Each build goes in dist/<arch>, so the two signings never share a file.
+      - name: Download, verify, and unpack the unsigned app bundles
         run: |
           set -euo pipefail
-          # The checksum file records the path as dist/WISER.app.tgz, so verify from the root.
-          shasum -a 256 -c dist/WISER.app.tgz.sha256
-          # tar rather than unzip: it preserves the symlinks and modes inside the bundle.
-          tar -C dist -xzf dist/WISER.app.tgz
-          test -d dist/WISER.app
+          for arch in ${ARCHES}; do
+            artifact="wiser-macOS-$([ "$arch" = arm64 ] && echo ARM64 || echo X64)"
+            gh run download "${RUN_ID}" -R "${REPO}" -n "${artifact}" -D "dist/${arch}"
+            # The checksum file names dist/WISER.app.tgz, so compare the hashes alone.
+            expected="$(awk '{print $1}' "dist/${arch}/WISER.app.tgz.sha256")"
+            actual="$(shasum -a 256 "dist/${arch}/WISER.app.tgz" | awk '{print $1}')"
+            if [ "$expected" != "$actual" ]; then
+              echo "::error::${artifact}: WISER.app.tgz does not match its checksum."
+              exit 1
+            fi
+            # tar rather than unzip: it preserves the symlinks and modes inside the bundle.
+            tar -C "dist/${arch}" -xzf "dist/${arch}/WISER.app.tgz"
+            test -d "dist/${arch}/WISER.app"
+            echo "${arch}: verified and unpacked ${artifact}."
+          done
 
       - name: Import the Developer ID certificate
         id: cert
@@ -200,20 +203,53 @@ jobs:
           AD_USERNAME: ${{ secrets.AD_USERNAME }}
           AD_TEAM_ID: ${{ secrets.AD_TEAM_ID }}
           AD_PASSWORD: ${{ secrets.AD_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PYTHONUNBUFFERED: "1"
         run: |
           set -euo pipefail
-          python3 src/devtools/sign_mac.py \
-            --app-path dist/WISER.app \
-            --app-version "${{ steps.version.outputs.version }}" \
-            --arch "${{ matrix.arch }}" \
-            --notarize \
-            --require-gatekeeper
+          # One process per build, run together; each line of output is prefixed with its
+          # build so the interleaved log stays readable.
+          pids=()
+          for arch in ${ARCHES}; do
+            (
+              set -o pipefail
+              python3 src/devtools/sign_mac.py \
+                --app-path "dist/${arch}/WISER.app" \
+                --app-version "${VERSION}" \
+                --arch "${arch}" \
+                --notarize \
+                --require-gatekeeper 2>&1 | sed -l "s/^/[${arch}] /"
+            ) &
+            pids+=("$!")
+          done
 
-      - name: Upload the signed DMG
+          failed=()
+          i=0
+          for arch in ${ARCHES}; do
+            if ! wait "${pids[$i]}"; then
+              failed+=("$arch")
+            fi
+            i=$((i + 1))
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::Signing failed for: ${failed[*]}. Search the log for its [arch] lines."
+            exit 1
+          fi
+
+      - name: Upload the signed arm64 DMG
+        if: contains(env.ARCHES, 'arm64')
         uses: actions/upload-artifact@v4
         with:
-          name: wiser-macos-${{ matrix.arch }}-signed
-          path: dist/WISER-*-macos-*.dmg
+          name: wiser-macos-arm64-signed
+          path: dist/arm64/WISER-*-macos-arm64.dmg
+          if-no-files-found: error
+
+      - name: Upload the signed x64 DMG
+        if: contains(env.ARCHES, 'x64')
+        uses: actions/upload-artifact@v4
+        with:
+          name: wiser-macos-x64-signed
+          path: dist/x64/WISER-*-macos-x64.dmg
           if-no-files-found: error
 
       - name: Remove the signing keychain

@@ -128,9 +128,9 @@ jobs:
       release_tag: ${{ inputs.tag }}
 
   # GitHub cancels a job it cannot find a runner for after about 15 minutes, which macOS
-  # arm64 runners hit often. Each check below re-queues only the builds that failed that
-  # way, up to three more times; any other failure stops the retries. Every retry waits
-  # for a new release-environment approval.
+  # arm64 runners hit often. Each check below queues the macOS signing again when the last
+  # attempt never started, up to three more times; a failure after starting stops the
+  # retries. Every retry waits for a new release-environment approval.
   macos-check-1:
     needs: [preflight, macos]
     if: ${{ !cancelled() && needs.preflight.result == 'success' && contains(fromJSON('["failure", "cancelled"]'), needs.macos.result) }}
@@ -139,7 +139,7 @@ jobs:
       actions: read   # list this run's jobs
       checks: read    # read why a job failed
     outputs:
-      arch: ${{ steps.decide.outputs.arch }}
+      retry: ${{ steps.decide.outputs.retry }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -150,12 +150,12 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
-          PREFIXES: macos
-        run: .github/scripts/macos-retry-arch.sh
+          PREFIX: macos
+        run: .github/scripts/macos-should-retry.sh
 
   macos-retry-1:
     needs: macos-check-1
-    if: ${{ !cancelled() && needs.macos-check-1.outputs.arch != '' }}
+    if: ${{ !cancelled() && needs.macos-check-1.outputs.retry == 'true' }}
     permissions:
       contents: write
       actions: read
@@ -163,7 +163,7 @@ jobs:
     secrets: inherit
     with:
       run_id: ${{ inputs.run_id }}
-      arch: ${{ needs.macos-check-1.outputs.arch }}
+      arch: both
       release_tag: ${{ inputs.tag }}
 
   macos-check-2:
@@ -174,7 +174,7 @@ jobs:
       actions: read   # list this run's jobs
       checks: read    # read why a job failed
     outputs:
-      arch: ${{ steps.decide.outputs.arch }}
+      retry: ${{ steps.decide.outputs.retry }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -185,12 +185,12 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
-          PREFIXES: macos macos-retry-1
-        run: .github/scripts/macos-retry-arch.sh
+          PREFIX: macos-retry-1
+        run: .github/scripts/macos-should-retry.sh
 
   macos-retry-2:
     needs: macos-check-2
-    if: ${{ !cancelled() && needs.macos-check-2.outputs.arch != '' }}
+    if: ${{ !cancelled() && needs.macos-check-2.outputs.retry == 'true' }}
     permissions:
       contents: write
       actions: read
@@ -198,7 +198,7 @@ jobs:
     secrets: inherit
     with:
       run_id: ${{ inputs.run_id }}
-      arch: ${{ needs.macos-check-2.outputs.arch }}
+      arch: both
       release_tag: ${{ inputs.tag }}
 
   macos-check-3:
@@ -209,7 +209,7 @@ jobs:
       actions: read   # list this run's jobs
       checks: read    # read why a job failed
     outputs:
-      arch: ${{ steps.decide.outputs.arch }}
+      retry: ${{ steps.decide.outputs.retry }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -220,12 +220,12 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
-          PREFIXES: macos macos-retry-1 macos-retry-2
-        run: .github/scripts/macos-retry-arch.sh
+          PREFIX: macos-retry-2
+        run: .github/scripts/macos-should-retry.sh
 
   macos-retry-3:
     needs: macos-check-3
-    if: ${{ !cancelled() && needs.macos-check-3.outputs.arch != '' }}
+    if: ${{ !cancelled() && needs.macos-check-3.outputs.retry == 'true' }}
     permissions:
       contents: write
       actions: read
@@ -233,7 +233,7 @@ jobs:
     secrets: inherit
     with:
       run_id: ${{ inputs.run_id }}
-      arch: ${{ needs.macos-check-3.outputs.arch }}
+      arch: both
       release_tag: ${{ inputs.tag }}
 
   windows:

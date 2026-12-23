@@ -301,9 +301,8 @@ release time, so what ships is exactly what you tested.
 
    GitHub often has no macOS arm64 runner free, and cancels a job it cannot start within
    about 15 minutes ("The job was not acquired by Runner of type hosted"). Release then
-   queues the macOS builds that never started again, up to three more times, and each
-   retry asks for a new `release` approval. A macOS build that fails after starting is
-   not retried.
+   queues the macOS signing again, up to three more times, and each retry asks for a new
+   `release` approval. A macOS signing job that fails after starting is not retried.
 
 7. **Retry a single platform** if one fails, by dispatching its workflow alone with the
    same **run ID** and **tag**. Each re-checks the run and the tag, and replaces its own
@@ -313,7 +312,8 @@ release time, so what ships is exactly what you tested.
      succeeded and that the tag points at the built commit, then attaches the six Linux
      tarballs.
    - **macOS:** **Sign macOS release assets** (`sign-macos.yml`) signs, notarizes, and
-     staples both architectures by default and attaches the DMGs to the release.
+     staples both architectures by default, in parallel on one runner, and attaches the
+     DMGs to the release.
      `make sign-mac LINK=<artifact-url> MAC_DIST_GITHUB_NAME=<artifact-name>
      RELEASE_TAG=<tag>` runs the same `sign_mac.py` from a Mac, as a fallback when the
      workflow cannot run.
